@@ -1,8 +1,20 @@
 import { weapi } from './utils/crypto'
 import { httpFetch } from '../../request'
 import musicDetailApi from './musicDetail'
+import { handleResult } from './utils/parser'
+import { getRequestOptions } from './recommend/utils'
+import { appSetting } from '@renderer/store/setting'
+import { toast } from '@renderer/plugins/Tips'
 
-const topList = [{ id: 'wy__19723756', name: '飙升榜', bangid: '19723756' },
+// 个人听歌排行 (/api/v1/play/record, weapi + 用户 Cookie)
+// type=1 本周 (weekData), type=0 所有时间 (allData)
+const USER_RECORD_BOARDS = [
+  { id: 'wy__user_record_week', name: '我的本周听歌排行', bangid: 'user_record_week', type: 1 },
+  { id: 'wy__user_record_all', name: '我的总听歌排行', bangid: 'user_record_all', type: 0 },
+]
+
+const topList = [...USER_RECORD_BOARDS.map(({ id, name, bangid }) => ({ id, name, bangid })),
+  { id: 'wy__19723756', name: '飙升榜', bangid: '19723756' },
   { id: 'wy__3779629', name: '新歌榜', bangid: '3779629' },
   { id: 'wy__2884035', name: '原创榜', bangid: '2884035' },
   { id: 'wy__3778678', name: '热歌榜', bangid: '3778678' },
@@ -127,6 +139,68 @@ export default {
     return requestBoardsDetailObj.promise
   },
 
+  /**
+   * 获取个人听歌排行 (/api/v1/play/record)
+   * @param {number} type 1: 最近一周, 0: 所有时间
+   */
+  getUserRecordData(type) {
+    // 不传 forceOs: 网易云会校验 Cookie 里 os/appver 与登录态匹配, 改写会导致 400 无权限
+    const options = getRequestOptions()
+    // getRequestOptions 未配置 Cookie 时返回 'mobile' 字符串 (且已 toast 提示)
+    const cookie = typeof options == 'object' ? options.headers?.Cookie : null
+    if (!cookie) return Promise.resolve(null)
+
+    // uid 必须传当前登录用户真实 ID (uid=0 会返回 400 无权限)
+    const uid = appSetting['common.wyUserId']
+    if (!uid) {
+      toast('请先在设置中填写网易云 UID')
+      return Promise.resolve(null)
+    }
+
+    const requestObj = httpFetch('https://music.163.com/weapi/v1/play/record', {
+      method: 'post',
+      headers: {
+        Cookie: cookie,
+      },
+      form: weapi({
+        uid,
+        type,
+      }),
+    })
+    return requestObj.promise
+  },
+
+  /**
+   * 个人听歌排行榜单条目 -> 标准列表结构
+   * song 为老版歌曲对象 (ar/al/dt/hr/sq/h/l), 直接走 parser.handleResult
+   */
+  async getUserRecordList(bangid, page) {
+    const board = USER_RECORD_BOARDS.find(b => b.bangid == bangid)
+    const resp = await this.getUserRecordData(board.type)
+    // 未配置 Cookie -> 返回空列表 (页面显示"无内容")
+    if (!resp || resp.statusCode !== 200 || resp.body?.code !== 200) {
+      if (resp && resp.statusCode === 200 && resp.body?.code != null && resp.body.code !== 200) {
+        throw new Error(`获取听歌排行失败: ${resp.body.message ?? resp.body.code}`)
+      }
+      return {
+        total: 0,
+        list: [],
+        limit: this.limit,
+        page,
+        source: 'wy',
+      }
+    }
+    const rawData = board.type == 1 ? resp.body.weekData : resp.body.allData
+    const list = handleResult(rawData?.map(item => item.song) ?? [])
+    return {
+      total: list.length,
+      list,
+      limit: this.limit,
+      page,
+      source: 'wy',
+    }
+  },
+
   filterBoardsData(rawList) {
     // console.log(rawList)
     let list = []
@@ -166,6 +240,10 @@ export default {
     }
   },
   async getList(bangid, page, retryNum = 0) {
+    // 个人听歌排行 (专用接口, 不走歌单详情管道)
+    if (bangid == 'user_record_week' || bangid == 'user_record_all') {
+      return this.getUserRecordList(bangid, page)
+    }
     if (++retryNum > 6) return Promise.reject(new Error('try max num'))
     // console.log(bangid)
     let resp
