@@ -22,21 +22,27 @@ import useList from './useList'
 const props = defineProps<{
   source: LX.OnlineSource
   boardId?: string
+  refreshBoardId?: string
 }>()
 
-const emit = defineEmits(['show-menu'])
+const emit = defineEmits(['show-menu', 'refresh-start'])
 
 const {
   listRef,
   listDetailInfo,
   getList,
   handlePlayList,
-  handleRefresh,
+  cancel,
 } = useList()
 
 watch(() => props.boardId, (boardId) => {
-  if (!boardId) return
-  getList(boardId, 1)
+  if (!boardId) {
+    cancel()
+    return
+  }
+  const refresh = props.refreshBoardId === boardId
+  if (refresh) emit('refresh-start')
+  void getList(boardId, 1, refresh)
 }, {
   immediate: true,
 })
@@ -47,13 +53,14 @@ const hideListsMenu = () => {
 }
 
 const togglePage = (page: number) => {
-  getList(listDetailInfo.id, page)
+  void getList(listDetailInfo.id, page)
 }
 
 const hideMenu = () => {
-  listRef.value.handleMenuClick()
+  listRef.value?.handleMenuClick()
 }
 
+const handleRefresh = async(id: string) => getList(id, 1, true)
 defineExpose({ hideMenu, handleRefresh })
 
 

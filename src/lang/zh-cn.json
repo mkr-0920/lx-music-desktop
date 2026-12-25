@@ -379,6 +379,7 @@
   "setting__basic_source": "自定义源",
   "setting__basic_wy_user": "网易云账户",
   "setting__basic_source_status_failed": "初始化失败",
+  "setting__basic_wy_fm_limit": "私人 FM 加载数量（1–120 首）",
   "setting__basic_source_status_initing": "初始化中...",
   "setting__basic_source_status_success": "初始化成功",
   "setting__basic_source_temp": "临时接口（软件的某些功能不可用，建议测试接口不可用再使用本接口）",

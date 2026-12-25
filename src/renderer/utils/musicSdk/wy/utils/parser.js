@@ -24,9 +24,9 @@ export const handleResult = (rawList) => {
 
   return rawList.map(rawItem => {
     // 【结构适配】 处理 Search 接口特殊的嵌套结构
-    // Search 接口返回的是 { baseInfo: { simpleSongData: { ... } } }
+    // Search 接口的歌曲在 baseInfo 内；旧版还有一层 simpleSongData
     // Daily/FM 接口直接返回 { ... }
-    const item = rawItem.baseInfo?.simpleSongData || rawItem
+    const item = rawItem?.baseInfo?.simpleSongData ?? rawItem?.baseInfo ?? rawItem
 
     // 过滤无效项 (Search 接口可能会返回非歌曲类型的资源)
     // 这里的判断标准是：必须有 id 和 name

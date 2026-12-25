@@ -15,6 +15,7 @@ const defaultSetting: LX.AppSetting = {
   'common.sourceNameType': 'alias',
   'common.wyUserId': '',
   'common.wyCookie': '',
+  'common.wyFmLimit': 60,
   'common.font': '',
   'common.isShowAnimation': true,
   'common.randomAnimate': true,

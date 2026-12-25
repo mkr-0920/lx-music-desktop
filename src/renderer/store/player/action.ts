@@ -245,7 +245,11 @@ export const createPlayQueueItem = ({ musicInfo, listId, isTempPlay = false, ori
   sourceIndex,
 })
 
+let playQueueGeneration = 0
+export const getPlayQueueGeneration = () => playQueueGeneration
+
 export const replacePlayQueue = (list: LX.Player.PlayQueueItem[], index: number) => {
+  playQueueGeneration++
   playQueue.splice(0, playQueue.length, ...list.map(item => toRaw(item)))
   playQueueIndex.value = Math.min(Math.max(index, -1), playQueue.length - 1)
 }
@@ -267,6 +271,7 @@ export const removePlayQueueItem = (index: number) => {
 }
 
 export const clearPendingPlayQueue = () => {
+  playQueueGeneration++
   if (playQueueIndex.value < 0) {
     playQueue.splice(0, playQueue.length)
     return

@@ -791,6 +791,7 @@
   "setting__basic_wy_user": "NetEase Cloud Music Account",
   "source_alias_mkr": "MY Music",
   "source_alias_wy_fm": "NetEase Private FM",
+  "setting__basic_wy_fm_limit": "개인 FM 불러올 곡 수 (1–120곡)",
   "source_alias_wy_daily": "NetEase Daily",
   "source_mkr": "MY Music",
   "source_wy_fm": "NetEase Private FM",

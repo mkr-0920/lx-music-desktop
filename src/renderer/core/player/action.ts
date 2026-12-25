@@ -305,6 +305,16 @@ const isQueueMusicPlayable = (musicInfo: LX.Music.MusicInfo | LX.Download.ListIt
     !dislikeInfo.names.has(`${name}${SPLIT_CHAR.DISLIKE_NAME}${singer}`)
 }
 
+export const appendSourcePlayQueue = (listId: string, songs: LX.Music.MusicInfo[], startIndex: number) => {
+  const items = songs.map((musicInfo, index) => createPlayQueueItem({
+    musicInfo,
+    listId,
+    sourceIndex: startIndex + index,
+  })).filter(item => isQueueMusicPlayable(item.musicInfo))
+  if (appSetting['player.togglePlayMethod'] === 'random') shuffleQueue(items)
+  playQueue.push(...items)
+}
+
 const getQueueLoopIndex = () => {
   const index = playQueue.findIndex(item => item.origin == 'source')
   return index < 0 ? 0 : index

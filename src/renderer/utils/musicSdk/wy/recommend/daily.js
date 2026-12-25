@@ -9,6 +9,12 @@ const API_URLS = {
   DAILY_RECOMMEND_BATCH: '/api/batch',
 }
 
+let styleQueue = Promise.resolve()
+
+const checkResponse = body => {
+  if (body?.code !== 200) throw new Error(`获取日推失败: ${body?.message ?? body?.code ?? '响应异常'}`)
+}
+
 export default {
   getBoards: async() => {
     const request = eapiRequest(
@@ -52,6 +58,7 @@ export default {
 
   getList: async(bangid, page) => {
     const options = getRequestOptions()
+    if (!options.headers?.Cookie) throw new Error('请先在设置中填写网易云 Cookie')
 
     if (bangid === 'daily_recommend') {
       const request = eapiRequest(
@@ -67,7 +74,9 @@ export default {
 
       const { body } = await request.promise
       const recommendData = body['/api/v3/discovery/recommend/songs']
-      const rawList = recommendData?.data?.dailySongs || []
+      checkResponse(body)
+      checkResponse(recommendData)
+      const rawList = recommendData.data?.dailySongs || []
       const list = handleResult(rawList)
 
       return {
@@ -84,30 +93,39 @@ export default {
 
     const [tagId, categoryId] = parts
 
-    const saveRequest = eapiRequest(
-      API_URLS.STYLE_TAGS_SAVE,
-      {
-        tags: JSON.stringify({
-          tagIds: [parseInt(tagId)],
-          categoryId: parseInt(categoryId),
-        }),
-        header: '{}',
-        e_r: true,
-      },
-      options,
-    )
-    await saveRequest.promise
+    const load = async() => {
+      const saveRequest = eapiRequest(
+        API_URLS.STYLE_TAGS_SAVE,
+        {
+          tags: JSON.stringify({
+            tagIds: [parseInt(tagId)],
+            categoryId: parseInt(categoryId),
+          }),
+          header: '{}',
+          e_r: true,
+        },
+        options,
+      )
+      const { body: saved } = await saveRequest.promise
+      checkResponse(saved)
 
-    const listRequest = eapiRequest(
-      API_URLS.STYLE_PLAYLIST,
-      {
-        header: '{}',
-        e_r: true,
-      },
-      options,
-    )
+      const listRequest = eapiRequest(
+        API_URLS.STYLE_PLAYLIST,
+        {
+          header: '{}',
+          e_r: true,
+        },
+        options,
+      )
 
-    const { body } = await listRequest.promise
+      const { body } = await listRequest.promise
+      checkResponse(body)
+      return body
+    }
+    // 取歌读取账号上一次保存的标签，快速切换时不能交叉执行。
+    const pending = styleQueue.then(load)
+    styleQueue = pending.then(() => {}, () => {})
+    const body = await pending
     const rawList = body.data?.dailySongs || []
     const list = handleResult(rawList)
 

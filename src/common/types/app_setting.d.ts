@@ -47,6 +47,7 @@ declare global {
      * 网易云 Cookie
      */
       'common.wyCookie': string
+      'common.wyFmLimit': number
 
       /**
        * 显示的字体

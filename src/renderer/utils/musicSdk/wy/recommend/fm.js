@@ -1,6 +1,6 @@
 import { eapiRequest } from '../utils/index'
 import { handleResult } from '../utils/parser'
-import { getRequestOptions } from './utils'
+import { getFmLimit, getRequestOptions } from './utils'
 
 export default {
   getBoards: async() => {
@@ -52,60 +52,64 @@ export default {
     }
   },
 
-  getList: async(bangid, page) => {
+  /**
+   * @param {string} bangid
+   * @param {number} page
+   * @param {{ signal?: AbortSignal, initialList?: any[], onBatch?: (list: any[]) => void }} options
+   */
+  getList: async(bangid, page, { signal, initialList = [], onBatch } = {}) => {
     const options = getRequestOptions('android')
     if (!options.headers?.Cookie) {
       throw new Error('请先在设置中填写网易云 Cookie')
     }
 
-    let mode = bangid
-    let subMode = null
+    // 排行榜按 id 加载，传入的是 scene_<code>，不是榜单元数据里的 bangid。
+    const id = bangid.replace(/^wy_fm__/, '')
+    const [mode, subMode] = id.replace(/^scene_/, 'SCENE_RCMD@').split('@')
+    if (mode === 'SCENE_RCMD' && !subMode) throw new Error('缺少私人 FM 场景')
 
-    if (bangid.includes('@')) {
-      const parts = bangid.split('@')
-      mode = parts[0]
-      subMode = parts[1]
-    } else if (bangid.startsWith('wy_fm__')) {
-      mode = bangid.replace('wy_fm__', '')
-    }
-
-    const targetTotal = 30
-    const collectedList = []
-    const maxRetry = 10
+    const targetTotal = getFmLimit()
+    const batchSize = 3
+    const collectedList = initialList.slice(0, targetTotal)
+    const seen = new Set(collectedList.map(song => song.songmid))
+    // 允许少量额外请求补足重复歌曲，避免推荐重复时无限加载。
+    const maxBatches = Math.ceil((targetTotal - collectedList.length) / batchSize) + 3
 
     const requestData = {
       mode,
       entranceType: 'main_bottom_tab',
-      limit: '3',
+      limit: String(batchSize),
       openAidj: 'false',
       header: '{}',
       e_r: true,
     }
     if (subMode) requestData.subMode = subMode
 
-    for (let i = 0; i < maxRetry; i++) {
-      if (collectedList.length >= targetTotal) break
-
+    for (let i = 0; i < maxBatches && collectedList.length < targetTotal; i++) {
+      if (i) await new Promise(resolve => setTimeout(resolve, 200))
+      signal?.throwIfAborted()
+      const request = eapiRequest('/api/v1/radio/get', requestData, options)
+      const cancel = () => request.cancelHttp?.()
+      signal?.addEventListener('abort', cancel, { once: true })
       try {
-        const response = await eapiRequest(
-          '/api/v1/radio/get',
-          requestData,
-          options,
-        ).promise
+        const response = await request.promise
+        signal?.throwIfAborted()
+        const { code, message, data: rawData } = response.body
+        if (code !== 200 || !Array.isArray(rawData)) {
+          throw new Error(`获取私人 FM 失败: ${message ?? code}`)
+        }
+        if (!rawData.length) break
 
-        const rawData = response.body?.data
-        if (!rawData || rawData.length === 0) break
-
-        const currentBatch = handleResult(rawData)
-        currentBatch.forEach(song => {
-          const exists = collectedList.some(s => s.songmid === song.songmid)
-          if (!exists) collectedList.push(song)
-        })
-
-        await new Promise(resolve => setTimeout(resolve, 200))
-      } catch (err) {
-        console.error('[WY FM] 获取部分歌曲失败:', err)
-        if (collectedList.length > 0) break
+        const previousLength = collectedList.length
+        for (const song of handleResult(rawData)) {
+          if (seen.has(song.songmid)) continue
+          seen.add(song.songmid)
+          collectedList.push(song)
+          if (collectedList.length >= targetTotal) break
+        }
+        if (collectedList.length > previousLength) onBatch?.([...collectedList])
+      } finally {
+        signal?.removeEventListener('abort', cancel)
       }
     }
 

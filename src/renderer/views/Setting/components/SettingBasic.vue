@@ -70,6 +70,14 @@ dd
     .gap-top.gap-left
       span(style="font-size: 12px; opacity: 0.6") * 获取日推歌单和私人FM需要填写 Cookies，UID 仅用于获取公开歌单。
 
+    .gap-top.gap-left
+      label(for="wy_fm_limit") {{ $t('setting__basic_wy_fm_limit') }}
+      base-input.gap-left(
+        id="wy_fm_limit" type="number" min="1" max="120" step="1" style="width: 5rem"
+        :model-value="appSetting['common.wyFmLimit']"
+        @blur="saveFmLimit" @keyup.enter="$event.target.blur()"
+      )
+
 dd
   h3#basic_window_size {{ $t('setting__basic_window_size') }}
   div
@@ -158,6 +166,15 @@ export default {
   },
   setup() {
     const t = useI18n()
+
+    const saveFmLimit = ({ target }) => {
+      const limit = target.valueAsNumber
+      if (!target.value || !target.validity.valid) {
+        target.value = appSetting['common.wyFmLimit']
+        return
+      }
+      if (limit !== appSetting['common.wyFmLimit']) updateSetting({ 'common.wyFmLimit': limit })
+    }
 
     const showAllTheme = ref(false)
     const defaultThemesRaw = shallowReactive([])
@@ -348,6 +365,7 @@ export default {
 
     return {
       appSetting,
+      saveFmLimit,
       updateSetting,
       userThemes,
       autoTheme,

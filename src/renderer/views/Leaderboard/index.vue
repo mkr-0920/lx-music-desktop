@@ -7,7 +7,7 @@
       <BoardList ref="boardListRef" :board-id="boardId" :source="source" @show-menu="$refs.musicListRef?.hideMenu() " @refresh="handleRefresh" />
     </div>
     <div :class="$style.list">
-      <MusicList ref="musicListRef" :source="source" :board-id="boardId" @show-menu="$refs.boardListRef?.hideMenu()" />
+      <MusicList ref="musicListRef" :source="source" :board-id="boardId" :refresh-board-id="refreshBoardId" @refresh-start="refreshBoardId = undefined" @show-menu="$refs.boardListRef?.hideMenu()" />
     </div>
   </div>
 </template>
@@ -65,6 +65,7 @@ export default {
   setup() {
     const musicListRef = ref(null)
     const boardListRef = ref(null)
+    const refreshBoardId = ref()
     const sourceList = computed(() => {
       return sources.map(s => ({ id: s, name: sourceNames.value[s] }))
     })
@@ -78,16 +79,14 @@ export default {
         },
       })
     }
-    const handleRefresh = () => {
-      if (musicListRef.value) {
-        if (musicListRef.value.handleRefresh) {
-          musicListRef.value.handleRefresh()
-        } else {
-          console.error('[Debug] 错误：子组件没有 handleRefresh 方法！(请检查 MusicList/index.vue 的 defineExpose)')
-        }
-      } else {
-        console.error('[Debug] 错误：musicListRef 为空！')
+    const handleRefresh = async(id) => {
+      if (id === boardId.value) {
+        await musicListRef.value?.handleRefresh(id)
+        return
       }
+      refreshBoardId.value = id
+      const failure = await router.replace({ path: route.path, query: { source: source.value, boardId: id } })
+      if (failure && refreshBoardId.value === id) refreshBoardId.value = undefined
     }
 
     return {
@@ -97,6 +96,7 @@ export default {
       handleToggleSource,
       musicListRef,
       boardListRef,
+      refreshBoardId,
       handleRefresh,
     }
   },

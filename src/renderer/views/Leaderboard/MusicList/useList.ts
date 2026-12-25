@@ -1,41 +1,40 @@
-import { ref } from '@common/utils/vueTools'
-// import { useI18n } from '@renderer/plugins/i18n'
-// import { } from '@renderer/store/search/state'
-import { getAndSetListDetail } from '@renderer/store/leaderboard/action'
+import { nextTick, onBeforeUnmount, ref } from '@common/utils/vueTools'
+import { cancelListDetailLoad, clearListDetail, getAndSetListDetail } from '@renderer/store/leaderboard/action'
+import { isFmBoard } from '@renderer/store/leaderboard/fm'
 import { listDetailInfo } from '@renderer/store/leaderboard/state'
+import { toast } from '@renderer/plugins/Tips'
 import { playSongListDetail } from '../action'
 
 export default () => {
   const listRef = ref<any>(null)
+  let loadId = 0
+
+  const cancel = () => {
+    loadId++
+    cancelListDetailLoad()
+    if (isFmBoard(listDetailInfo.id)) clearListDetail()
+  }
+  onBeforeUnmount(cancel)
 
   const handlePlayList = (index: number) => {
     void playSongListDetail(listDetailInfo.id, listDetailInfo.list, index)
   }
 
-  const getList = (id: string, page: number) => {
-    void getAndSetListDetail(id, page).then(() => {
-      setTimeout(() => {
-        if (listRef.value) listRef.value.scrollToTop()
-      })
-    })
-  }
-  const handleRefresh = () => {
-    if (!listDetailInfo.id) {
-      console.error('[Debug] listDetailInfo.id 为空，无法刷新')
-      return
+  const getList = async(id: string, page: number, refresh = false) => {
+    const current = ++loadId
+    try {
+      await getAndSetListDetail(id, page, refresh)
+      await nextTick()
+      if (loadId === current) listRef.value?.scrollToTop()
+    } catch {
+      if (refresh && loadId === current && listDetailInfo.list.length) toast(window.i18n.t('list__load_failed'))
     }
-    // 第三个参数 true 表示 isRefresh (强制刷新/跳过缓存)
-    void getAndSetListDetail(listDetailInfo.id, listDetailInfo.page, true).then(() => {
-      setTimeout(() => {
-        if (listRef.value) listRef.value.scrollToTop()
-      })
-    })
   }
   return {
     listRef,
     listDetailInfo,
     getList,
     handlePlayList,
-    handleRefresh,
+    cancel,
   }
 }

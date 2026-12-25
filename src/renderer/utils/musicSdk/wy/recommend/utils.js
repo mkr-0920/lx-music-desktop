@@ -1,6 +1,11 @@
 import { appSetting } from '@renderer/store/setting'
 import { toast } from '@renderer/plugins/Tips'
 
+export const getFmLimit = () => {
+  const limit = appSetting['common.wyFmLimit']
+  return Number.isInteger(limit) && limit >= 1 && limit <= 120 ? limit : 60
+}
+
 export const getRequestOptions = (forceOs = null) => {
   let wyCookie = appSetting['common.wyCookie']
   if (!wyCookie) {

@@ -3,14 +3,23 @@ import { deduplicationList, toNewMusicInfo } from '@renderer/utils'
 import musicSdk from '@renderer/utils/musicSdk'
 import { markRaw, markRawList } from '@common/utils/vueTools'
 import { boards, type Board, listDetailInfo, type ListDetailInfo } from './state'
+import { getCachedFmDetail, getFmLoad, getFullFmDetail, isFmBoard } from './fm'
 
 const cache = new Map<string, any>()
+let viewLoad: AbortController | undefined
+let viewGeneration = 0
+
+export const cancelListDetailLoad = () => {
+  viewLoad?.abort()
+  viewLoad = undefined
+  viewGeneration++
+}
 
 export const setBoard = (board: Board, source: LX.OnlineSource) => {
   boards[source] = markRaw(board)
 }
 
-export const setListDetail = (result: ListDetailInfo, id: string, page: number) => {
+export const setListDetail = (result: Pick<ListDetailInfo, 'list' | 'source' | 'limit' | 'total'>, id: string, page: number) => {
   listDetailInfo.list = markRaw([...result.list])
   listDetailInfo.id = id
   listDetailInfo.source = result.source
@@ -44,7 +53,8 @@ export const getBoardsList = async(source: LX.OnlineSource) => {
  * @param isRefresh 是否跳过缓存
  * @returns
  */
-export const getListDetail = async(id: string, page: number, isRefresh = false): Promise<ListDetailInfo> => {
+export const getListDetail = async(id: string, page: number, isRefresh = false): Promise<Pick<ListDetailInfo, 'list' | 'page' | 'source' | 'limit' | 'total'>> => {
+  if (isFmBoard(id)) return getFmLoad(id, isRefresh).first
   // let [source, bangId] = tabId.split('__')
   // if (!bangId) return
   let key = `${id}__${page}`
@@ -68,6 +78,7 @@ export const getListDetail = async(id: string, page: number, isRefresh = false):
  * @returns
  */
 export const getListDetailAll = async(id: string, isRefresh = false): Promise<LX.Music.MusicInfoOnline[]> => {
+  if (isFmBoard(id)) return (await getFullFmDetail(id, isRefresh)).list
   const [source, bangId] = id.split('__') as [LX.OnlineSource, string]
   // console.log(source, id)
   // eslint-disable-next-line @typescript-eslint/promise-function-async
@@ -109,18 +120,38 @@ export const getAndSetListDetail = async(id: string, page: number, isRefresh = f
   // if (!bangId) return
   let key = `${id}__${page}`
 
-  if (!isRefresh && listDetailInfo.key == key && listDetailInfo.list.length) return
+  const isFm = isFmBoard(id)
+  if (!isFm && !isRefresh && listDetailInfo.key == key && listDetailInfo.list.length) return
+
+  cancelListDetailLoad()
+  const generation = viewGeneration
+  const cached = isFm ? getCachedFmDetail(id) : undefined
+  if (!cached && (isFm || (listDetailInfo.id !== id && isFmBoard(listDetailInfo.id)))) clearListDetail()
 
   listDetailInfo.key = key
-  listDetailInfo.noItemLabel = window.i18n.t('list__loading')
+  if (!listDetailInfo.list.length) listDetailInfo.noItemLabel = window.i18n.t('list__loading')
 
-  return getListDetail(id, page, isRefresh).then((result: ListDetailInfo) => {
-    if (key != listDetailInfo.key) return
-    setListDetail(result, id, page)
-  }).catch((error: any) => {
+  try {
+    if (isFm) {
+      const load = getFmLoad(id, isRefresh)
+      viewLoad = load.controller
+      if (cached) setListDetail(cached, id, page)
+      const update = (result: Awaited<typeof load.first>) => {
+        if (generation === viewGeneration) setListDetail(result, id, page)
+      }
+      load.listeners.add(update)
+      update(await load.first)
+      return
+    }
+
+    const result = await getListDetail(id, page, isRefresh)
+    if (generation === viewGeneration) setListDetail(result, id, page)
+  } catch (error) {
+    if (generation !== viewGeneration) return
+    if (isFm && cached) throw error
     clearListDetail()
     listDetailInfo.noItemLabel = window.i18n.t('list__load_failed')
     console.log(error)
     throw error
-  })
+  }
 }
