@@ -67,20 +67,16 @@ export default {
     }
   },
   handleResult(rawData) {
-    let ids = new Set()
+    const ids = new Set()
     const list = []
-    rawData.forEach(item => {
-      const key = item.Audioid + item.FileHash
-      if (ids.has(key)) return
-      ids.add(key)
-      list.push(this.filterData(item))
-      for (const childItem of item.Grp) {
-        const key = item.Audioid + item.FileHash
+    for (const item of rawData) {
+      for (const song of [item, ...(item.Grp ?? [])]) {
+        const key = `${song.Audioid}:${song.FileHash}`
         if (ids.has(key)) continue
         ids.add(key)
-        list.push(this.filterData(childItem))
+        list.push(this.filterData(song))
       }
-    })
+    }
     return list
   },
   search(str, page = 1, limit, retryNum = 0) {
