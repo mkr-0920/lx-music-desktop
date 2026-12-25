@@ -31,6 +31,7 @@ const throttleUpdateTask = (tasks: LX.Download.ListItem[]) => {
 }
 
 const runingTask = new Map<string, LX.Download.ListItem>()
+const finalizingTasks = new Set<LX.Download.ListItem>()
 
 // const initDownloadList = (list: LX.Download.ListItem[]) => {
 //   downloadList.splice(0, downloadList.length, ...list)
@@ -146,63 +147,97 @@ const getProxy = () => {
  * 设置歌曲meta信息
  * @param downloadInfo 下载任务信息
  */
-const saveMeta = (downloadInfo: LX.Download.ListItem) => {
-  if (downloadInfo.metadata.quality === 'ape') return
+const saveMeta = async(downloadInfo: LX.Download.ListItem, lyricTask: Promise<LX.Player.LyricInfo | null>) => {
   const isUseOtherSource = appSetting['download.isUseOtherSource']
   const tasks: [Promise<string | null>, Promise<LX.Player.LyricInfo | null>] = [
     appSetting['download.isEmbedPic']
       ? downloadInfo.metadata.musicInfo.meta.picUrl
         ? Promise.resolve(downloadInfo.metadata.musicInfo.meta.picUrl)
-        : getPicUrl({ musicInfo: downloadInfo.metadata.musicInfo, isRefresh: false, allowToggleSource: isUseOtherSource }).catch(err => {
-          console.log(err)
-          return null
-        })
+        : getPicUrl({ musicInfo: downloadInfo.metadata.musicInfo, isRefresh: false, allowToggleSource: isUseOtherSource })
       : Promise.resolve(null),
-    appSetting['download.isEmbedLyric']
-      ? getLyricInfo({ musicInfo: downloadInfo.metadata.musicInfo, isRefresh: false, allowToggleSource: isUseOtherSource }).catch(err => {
-        console.log(err)
-        return null
-      })
-      : Promise.resolve(null),
+    lyricTask,
   ]
-  void Promise.all(tasks).then(([imgUrl, lyrics]) => {
-    const info = {
-      filePath: downloadInfo.metadata.filePath,
-      isEmbedLyricLx: appSetting['download.isEmbedLyricLx'],
-      isEmbedLyricT: appSetting['download.isEmbedLyricT'],
-      isEmbedLyricR: appSetting['download.isEmbedLyricR'],
-      title: downloadInfo.metadata.musicInfo.name,
-      artist: downloadInfo.metadata.musicInfo.singer?.replaceAll('、', ';'),
-      album: downloadInfo.metadata.musicInfo.meta.albumName,
-      APIC: imgUrl,
-    }
-    void window.lx.worker.download.writeMeta(info, lyrics ?? { lyric: '' }, getProxy())
-  })
+  const [image, lyrics] = await Promise.allSettled(tasks)
+  const musicInfo = downloadInfo.metadata.musicInfo
+  const info = {
+    filePath: downloadInfo.metadata.filePath,
+    isEmbedLyricLx: appSetting['download.isEmbedLyricLx'],
+    isEmbedLyricT: appSetting['download.isEmbedLyricT'],
+    isEmbedLyricR: appSetting['download.isEmbedLyricR'],
+    title: musicInfo.name,
+    artist: musicInfo.singer || null,
+    album: musicInfo.meta.albumName ?? null,
+    APIC: image.status === 'fulfilled' ? image.value : null,
+  }
+  const result = await window.lx.worker.download.writeMeta(info, (lyrics.status === 'fulfilled' ? lyrics.value : null) ?? { lyric: '' }, getProxy())
+  if (image.status === 'rejected') console.error(image.reason)
+  if (lyrics.status === 'rejected') console.error(lyrics.reason)
+  if (result === 'legacy-id3') return result
+  if (lyrics.status === 'rejected') return 'partial'
+  if (image.status === 'rejected') return 'cover-failed'
+  return result
 }
 
 /**
  * 保存歌词文件
  * @param downloadInfo 下载任务信息
  */
-const downloadLyric = (downloadInfo: LX.Download.ListItem) => {
-  if (!appSetting['download.isDownloadLrc']) return
-  void getLyricInfo({
+const downloadLyric = async(downloadInfo: LX.Download.ListItem, lyricTask: Promise<LX.Player.LyricInfo | null>) => {
+  const lrcs = await lyricTask
+  if (!lrcs?.lyric) return
+  const info = {
+    filePath: downloadInfo.metadata.filePath.substring(0, downloadInfo.metadata.filePath.lastIndexOf('.')) + '.lrc',
+    format: appSetting['download.lrcFormat'],
+    downloadLxlrc: appSetting['download.isDownloadLxLrc'],
+    downloadTlrc: appSetting['download.isDownloadTLrc'],
+    downloadRlrc: appSetting['download.isDownloadRLrc'],
+  }
+  await window.lx.worker.download.saveLrc({ ...lrcs, lyric: fixKgLyric(lrcs.lyric) }, info)
+}
+
+const finishDownload = async(downloadInfo: LX.Download.ListItem) => {
+  if (finalizingTasks.has(downloadInfo)) return
+  finalizingTasks.add(downloadInfo)
+  setStatusText(downloadInfo, window.i18n.t('download_status_metadata_writing'))
+  const canWriteTags = /\.(?:mp3|flac)$/i.test(downloadInfo.metadata.filePath)
+  const embedLyric = canWriteTags && appSetting['download.isEmbedLyric']
+  const saveLyric = appSetting['download.isDownloadLrc']
+  const noLyric = Promise.resolve(null)
+  const lyricTask = (embedLyric || saveLyric) ? getLyricInfo({
     musicInfo: downloadInfo.metadata.musicInfo,
     isRefresh: false,
     allowToggleSource: appSetting['download.isUseOtherSource'],
-  }).then(lrcs => {
-    if (lrcs.lyric) {
-      lrcs.lyric = fixKgLyric(lrcs.lyric)
-      const info = {
-        filePath: downloadInfo.metadata.filePath.substring(0, downloadInfo.metadata.filePath.lastIndexOf('.')) + '.lrc',
-        format: appSetting['download.lrcFormat'],
-        downloadLxlrc: appSetting['download.isDownloadLxLrc'],
-        downloadTlrc: appSetting['download.isDownloadTLrc'],
-        downloadRlrc: appSetting['download.isDownloadRLrc'],
-      }
-      void window.lx.worker.download.saveLrc(lrcs, info)
-    }
-  })
+  }) : noLyric
+  const [meta, lyrics] = await Promise.allSettled([
+    canWriteTags ? saveMeta(downloadInfo, embedLyric ? lyricTask : noLyric) : Promise.resolve('skipped' as const),
+    saveLyric ? downloadLyric(downloadInfo, lyricTask) : Promise.resolve(),
+  ])
+  finalizingTasks.delete(downloadInfo)
+  if (runingTask.get(downloadInfo.id) !== downloadInfo) return
+
+  const notes: string[] = []
+  if (meta.status === 'rejected') {
+    console.error(meta.reason)
+    notes.push(window.i18n.t('download_status_metadata_failed'))
+  } else if (meta.value === 'legacy-id3') {
+    notes.push(window.i18n.t('download_status_metadata_legacy_id3'))
+  } else if (meta.value === 'partial') {
+    notes.push(window.i18n.t('download_status_metadata_partial'))
+  } else if (meta.value === 'cover-failed') {
+    notes.push(window.i18n.t('download_status_metadata_cover_failed'))
+  }
+  if (lyrics.status === 'rejected') {
+    console.error(lyrics.reason)
+    notes.push(window.i18n.t('download_status_lyrics_failed'))
+  }
+
+  // The audio file is usable even if optional tags or the sidecar could not be written.
+  downloadInfo.progress = 100
+  const statusText = notes.length ? `${window.i18n.t('download___status_completed')} · ${notes.join(' / ')}` : undefined
+  setStatus(downloadInfo, DOWNLOAD_STATUS.COMPLETED, statusText)
+  void window.lx.worker.download.removeTask(downloadInfo.id).catch(err => { console.error(err) })
+  runingTask.delete(downloadInfo.id)
+  void checkStartTask()
 }
 
 const getUrl = async(downloadInfo: LX.Download.ListItem, isRefresh: boolean = false) => {
@@ -280,13 +315,7 @@ const handleStartTask = async(downloadInfo: LX.Download.ListItem) => {
         setStatus(downloadInfo, DOWNLOAD_STATUS.RUN)
         break
       case 'complete':
-        downloadInfo.progress = 100
-        saveMeta(downloadInfo)
-        downloadLyric(downloadInfo)
-        void window.lx.worker.download.removeTask(downloadInfo.id)
-        runingTask.delete(downloadInfo.id)
-        setStatus(downloadInfo, DOWNLOAD_STATUS.COMPLETED)
-        void checkStartTask()
+        void finishDownload(downloadInfo)
         break
       case 'refreshUrl':
         handleRefreshUrl(downloadInfo)
@@ -389,6 +418,7 @@ export const startDownloadTasks = async(list: LX.Download.ListItem[]) => {
  */
 export const pauseDownloadTasks = async(list: LX.Download.ListItem[]) => {
   for (const downloadInfo of list) {
+    if (finalizingTasks.has(downloadInfo)) continue
     switch (downloadInfo.status) {
       case DOWNLOAD_STATUS.RUN:
         void window.lx.worker.download.pauseTask(downloadInfo.id)
@@ -412,11 +442,13 @@ export const removeDownloadTasks = async(ids: string[]) => {
 
   const idsSet = new Set<string>(ids)
   const newList = downloadList.filter(task => {
+    if (!idsSet.has(task.id)) return true
+    waitingUpdateTasks.delete(task.id)
     if (runingTask.has(task.id)) {
       void window.lx.worker.download.removeTask(task.id)
       runingTask.delete(task.id)
     }
-    return !idsSet.has(task.id)
+    return false
   })
   downloadList.splice(0, downloadList.length)
   arrPush(downloadList, newList)

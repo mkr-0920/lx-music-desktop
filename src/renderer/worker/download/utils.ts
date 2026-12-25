@@ -1,7 +1,7 @@
 import { DOWNLOAD_STATUS, QUALITYS } from '@common/constants'
 import { filterFileName } from '@common/utils/common'
 import { buildLyrics } from './lrcTool'
-import fs from 'fs'
+import fs from 'node:fs/promises'
 import { clipFileNameLength, clipNameLength, formatMusicName } from '@common/utils/tools'
 
 /**
@@ -16,19 +16,8 @@ export const saveLrc = async(lrcData: LX.Music.LyricInfo, info: {
 }) => {
   const iconv = (await import('iconv-lite')).default
   const lrc = buildLyrics(lrcData, info.downloadLxlrc, info.downloadTlrc, info.downloadRlrc)
-  switch (info.format) {
-    case 'gbk':
-      fs.writeFile(info.filePath, iconv.encode(lrc, 'gbk', { addBOM: true }), err => {
-        if (err) console.log(err)
-      })
-      break
-    case 'utf8':
-    default:
-      fs.writeFile(info.filePath, iconv.encode(lrc, 'utf8', { addBOM: true }), err => {
-        if (err) console.log(err)
-      })
-      break
-  }
+  const encoding = info.format === 'gbk' ? 'gbk' : 'utf8'
+  await fs.writeFile(info.filePath, iconv.encode(lrc, encoding, { addBOM: true }))
 }
 
 export const getExt = (type: string): LX.Download.FileExt => {

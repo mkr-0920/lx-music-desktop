@@ -1,8 +1,6 @@
 import { getNow, TimeoutTools } from './utils'
+import { parseLrcLine } from '../lyricUtils/lrc'
 
-const timeFieldExp = /^(?:\[[\d:.]+\])+/g
-const timeExp = /\d{1,3}(:\d{1,3}){0,2}(?:\.\d{1,3})/g
-const msTimeRxp = /\[\d{1,3}(:\d{1,3}){0,2}\.\d{3}]/
 const tagRegMap = {
   title: 'ti',
   artist: 'ar',
@@ -13,33 +11,14 @@ const tagRegMap = {
 
 const timeoutTools = new TimeoutTools()
 
-const t_rxp_1 = /^0+(\d+)/
-const t_rxp_2 = /:0+(\d+)/g
-const t_rxp_3 = /\.0+(\d+)/
-const formatTimeLabel = (label) => {
-  return label.replace(t_rxp_1, '$1')
-    .replace(t_rxp_2, ':$1')
-    .replace(t_rxp_3, '.$1')
-}
-
 const parseExtendedLyric = (lrcLinesMap, extendedLyric) => {
-  const extendedLines = extendedLyric.split(/\r\n|\n|\r/)
-  for (let i = 0; i < extendedLines.length; i++) {
-    const line = extendedLines[i].trim()
-    let result = timeFieldExp.exec(line)
-    if (result) {
-      const timeField = result[0]
-      const text = line.replace(timeFieldExp, '').trim()
-      // https://github.com/lyswhut/lx-music-desktop/issues/1499
-      if (text && text != '//') {
-        const times = timeField.match(timeExp)
-        if (times == null) continue
-        for (let time of times) {
-          const timeStr = formatTimeLabel(time)
-          const targetLine = lrcLinesMap[timeStr]
-          if (targetLine) targetLine.extendedLyrics.push(text)
-        }
-      }
+  for (const line of extendedLyric.split(/\r\n|\n|\r/)) {
+    const parsed = parseLrcLine(line)
+    // https://github.com/lyswhut/lx-music-desktop/issues/1499
+    if (!parsed || parsed.text === '//') continue
+    for (const { time } of parsed.timestamps) {
+      const targetLine = lrcLinesMap[time]
+      if (targetLine) targetLine.extendedLyrics.push(parsed.text)
     }
   }
 }
@@ -83,37 +62,15 @@ export default class LinePlayer {
 
   _initLines() {
     this.lines = []
-    const isMsTime = msTimeRxp.test(this.lyric)
     const lines = this.lyric.split(/\r\n|\r|\n/)
     const linesMap = {}
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i].trim()
-      let result = timeFieldExp.exec(line)
-      if (result) {
-        const timeField = result[0]
-        const text = line.replace(timeFieldExp, '').trim()
-        if (text) {
-          const times = timeField.match(timeExp)
-          if (times == null) continue
-          for (let time of times) {
-            const timeStr = formatTimeLabel(time)
-            if (linesMap[timeStr]) {
-              linesMap[timeStr].extendedLyrics.push(text)
-              continue
-            }
-            const timeArr = timeStr.split(':')
-            if (timeArr.length > 3) continue
-            else if (timeArr.length < 3) for (let i = 3 - timeArr.length; i--;) timeArr.unshift('0')
-            if (timeArr[2].indexOf('.') > -1) timeArr.splice(2, 1, ...timeArr[2].split('.'))
-            const msTime = timeArr[3] || '0'
-
-            linesMap[timeStr] = {
-              time: parseInt(timeArr[0]) * 60 * 60 * 1000 + parseInt(timeArr[1]) * 60 * 1000 + parseInt(timeArr[2]) * 1000 + parseInt(isMsTime ? msTime : msTime.padEnd(3, '0')),
-              text,
-              extendedLyrics: [],
-            }
-          }
-        }
+    for (const line of lines) {
+      const parsed = parseLrcLine(line)
+      if (!parsed) continue
+      for (const { time } of parsed.timestamps) {
+        if (linesMap[time]) {
+          linesMap[time].extendedLyrics.push(parsed.text)
+        } else linesMap[time] = { time, text: parsed.text, extendedLyrics: [] }
       }
     }
 

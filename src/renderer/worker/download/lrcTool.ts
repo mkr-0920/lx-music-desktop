@@ -1,61 +1,25 @@
-const timeFieldExp = /^(?:\[[\d:.]+\])+/g
-const timeExp = /\d{1,3}(:\d{1,3}){0,2}(?:\.\d{1,3})/g
+import { parseLrcLine } from '@common/utils/lyricUtils/lrc'
 
-const t_rxp_1 = /^0+(\d+)/
-const t_rxp_2 = /:0+(\d+)/g
-const t_rxp_3 = /\.0+(\d+)/
-const formatTimeLabel = (label: string) => {
-  return label.replace(t_rxp_1, '$1')
-    .replace(t_rxp_2, ':$1')
-    .replace(t_rxp_3, '.$1')
-}
-
-const filterExtendedLyricLabel = (lrcTimeLabels: Set<string>, extendedLyric: string) => {
-  const extendedLines = extendedLyric.split(/\r\n|\n|\r/)
+const filterExtendedLyricLabel = (lrcTimeLabels: Set<number>, extendedLyric: string) => {
   const lines: string[] = []
-  for (let i = 0; i < extendedLines.length; i++) {
-    let line = extendedLines[i].trim()
-    let result = timeFieldExp.exec(line)
-    if (!result) continue
-
-    const timeField = result[0]
-    const text = line.replace(timeFieldExp, '').trim()
-    if (!text) continue
-    let times = timeField.match(timeExp)
-    if (times == null) continue
-
-    const newTimes = times.filter(time => {
-      const timeStr = formatTimeLabel(time)
-      return lrcTimeLabels.has(timeStr)
-    })
-    if (newTimes.length != times.length) {
-      if (!newTimes.length) continue
-      line = `[${newTimes.join('][')}]${text}`
-    }
-    lines.push(line)
+  for (const line of extendedLyric.split(/\r\n|\n|\r/)) {
+    const parsed = parseLrcLine(line)
+    if (!parsed) continue
+    const { timestamps, text } = parsed
+    const matched = timestamps.filter(({ time }) => lrcTimeLabels.has(time))
+    if (!matched.length) continue
+    lines.push(matched.length === timestamps.length ? parsed.line : matched.map(({ tag }) => tag).join('') + text)
   }
 
   return lines.join('\n')
 }
 
 const parseLrcTimeLabel = (lrc: string) => {
-  const lines = lrc.split(/\r\n|\n|\r/)
-  const linesSet = new Set<string>()
-  const length = lines.length
-  for (let i = 0; i < length; i++) {
-    const line = lines[i].trim()
-    let result = timeFieldExp.exec(line)
-    if (result) {
-      const timeField = result[0]
-      const text = line.replace(timeFieldExp, '').trim()
-      if (text) {
-        const times = timeField.match(timeExp)
-        if (times == null) continue
-        for (let time of times) {
-          linesSet.add(formatTimeLabel(time))
-        }
-      }
-    }
+  const linesSet = new Set<number>()
+  for (const line of lrc.split(/\r\n|\n|\r/)) {
+    const parsed = parseLrcLine(line)
+    if (!parsed) continue
+    for (const { time } of parsed.timestamps) linesSet.add(time)
   }
 
   return linesSet

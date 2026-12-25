@@ -1,7 +1,7 @@
 import { checkPath, joinPath, extname, basename, readFile, getFileStats } from '@common/utils/nodejs'
 import { formatPlayTime } from '@common/utils/common'
 import { decodeKrc } from '@common/utils/lyricUtils/kg'
-import { type IAudioMetadata } from 'music-metadata'
+import { type IAudioMetadata } from 'music-metadata/node'
 
 export const checkDownloadFileAvailable = async(musicInfo: LX.Download.ListItem, savePath: string): Promise<boolean> => {
   return musicInfo.isComplate && !/\.ape$/.test(musicInfo.metadata.fileName) &&
@@ -61,7 +61,7 @@ export const getMusicFilePath = async(musicInfo: LX.Music.MusicInfo | LX.Downloa
  */
 export const createLocalMusicInfo = async(path: string): Promise<LX.Music.MusicInfoLocal | null> => {
   if (!await checkPath(path)) return null
-  const { parseFile } = await import('music-metadata')
+  const { parseFile } = await import('music-metadata/node')
 
   let metadata
   try {
@@ -75,7 +75,8 @@ export const createLocalMusicInfo = async(path: string): Promise<LX.Music.MusicI
   let ext = extname(path)
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
   let name = (metadata.common.title || basename(path, ext)).trim()
-  let singer = metadata.common.artists?.length ? metadata.common.artists.map(a => a.trim()).join('、') : ''
+  const artists = metadata.common.artists?.map(artist => artist.trim()).filter(Boolean)
+  const singer = artists?.length ? artists.join('、') : (metadata.common.artist?.trim() ?? '')
   let interval = metadata.format.duration ? formatPlayTime(metadata.format.duration) : ''
   let albumName = metadata.common.album?.trim() ?? ''
 
@@ -97,36 +98,35 @@ export const createLocalMusicInfo = async(path: string): Promise<LX.Music.MusicI
 
 let prevFileInfo: {
   path: string
-  promise: Promise<LX.MusicMetadataModule.IAudioMetadata | null>
-} = {
-  path: '',
-  promise: Promise.resolve(null),
-}
+  fileVersion: string
+  promise: Promise<IAudioMetadata | null>
+} | undefined
+
 const getFileMetadata = async(path: string) => {
-  if (prevFileInfo.path == path) return prevFileInfo.promise
-  prevFileInfo.path = path
-  return prevFileInfo.promise = checkPath(path).then(async(isExist) => {
-    return isExist ? import('music-metadata').then(async({ parseFile }) => parseFile(path)).catch(err => {
-      console.log(err)
-      return null
-    }) : null
+  const stats = await getFileStats(path)
+  if (!stats) return null
+  const fileVersion = `${stats.ino}:${stats.size}:${stats.mtimeMs}`
+  if (prevFileInfo?.path === path && prevFileInfo.fileVersion === fileVersion) return prevFileInfo.promise
+  const promise = import('music-metadata/node').then(async({ parseFile }) => parseFile(path)).catch(err => {
+    console.error(err)
+    return null
   })
+  prevFileInfo = { path, fileVersion, promise }
+  return promise
 }
 /**
  * 获取歌曲文件封面图片
  * @param path 路径
  */
 export const getLocalMusicFilePic = async(path: string) => {
-  const filePath = new RegExp('\\' + extname(path) + '$')
-  let picPath = path.replace(filePath, '.jpg')
-  let stats = await getFileStats(picPath)
-  if (stats) return picPath
-  picPath = path.replace(filePath, '.png')
-  stats = await getFileStats(picPath)
-  if (stats) return picPath
+  const stem = path.slice(0, path.length - extname(path).length)
+  for (const ext of ['.jpg', '.png', '.jpeg']) {
+    const picPath = stem + ext
+    if ((await getFileStats(picPath))?.isFile()) return picPath
+  }
   const metadata = await getFileMetadata(path)
   if (!metadata) return null
-  const { selectCover } = await import('music-metadata')
+  const { selectCover } = await import('music-metadata/node')
   return selectCover(metadata.common.picture)
 }
 
@@ -164,7 +164,17 @@ export const getLocalMusicFilePic = async(path: string) => {
 //   return lyricInfo
 // }
 
-type IComment = NonNullable<IAudioMetadata['common']['comment']> extends Array<infer U> ? U : never
+const getEmbeddedLyric = (metadata: IAudioMetadata) => {
+  // Keep the raw LRC text: the common parser may separate synchronized lines and omit [awlrc:...] metadata.
+  for (const tags of Object.values(metadata.native)) {
+    for (const { id, value } of tags) {
+      if (!['LYRICS', 'UNSYNCEDLYRICS', 'USLT', 'ULT'].includes(id.toUpperCase())) continue
+      const text = typeof value === 'object' && value != null && 'text' in value ? value.text : value
+      if (typeof text === 'string' && text.trim()) return text
+    }
+  }
+  return metadata.common.lyrics?.find(lyric => lyric.text?.trim())?.text
+}
 
 /**
  * 获取歌曲文件歌词
@@ -207,35 +217,7 @@ export const getLocalMusicFileLyric = async(path: string): Promise<LX.Music.Lyri
   }
 
 
-  // 尝试读取文件内歌词
   const metadata = await getFileMetadata(path)
-  // console.log(metadata?.common)
-  if (!metadata) return null
-  // let lyricInfo = metadata.common.lyrics?.[0]
-  // if (lyricInfo) {
-  //   let lyric: string | undefined
-  //   if (typeof lyricInfo == 'object') lyric = lyricInfo.text
-  //   else if (typeof lyricInfo == 'string') lyric = lyricInfo
-  //   if (lyric && lyric.length > 10) {
-  //     return { lyric }
-  //   }
-  // }
-  // console.log(metadata)
-  for (const info of Object.values(metadata.native)) {
-    for (const ust of info) {
-      switch (ust.id) {
-        case 'LYRICS': {
-          const value = typeof ust.value == 'string' ? ust.value : (ust as IComment).text
-          if (value && value.length > 10) return { lyric: value }
-          break
-        }
-        case 'USLT': {
-          const value = ust.value as IComment
-          if (value.text && value.text.length > 10) return { lyric: value.text }
-          break
-        }
-      }
-    }
-  }
-  return null
+  const lyric = metadata && getEmbeddedLyric(metadata)
+  return lyric ? { lyric } : null
 }

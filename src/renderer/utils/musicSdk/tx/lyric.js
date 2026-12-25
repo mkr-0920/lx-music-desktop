@@ -1,6 +1,7 @@
 import { httpFetch } from '../../request'
 import getMusicInfo from './musicInfo'
 import { decodeQrc } from './qrcDecode'
+import { getLrcTimeMs, leadingLrcTime } from '@common/utils/lyricUtils/lrc'
 
 const songIdMap = new Map()
 const promises = new Map()
@@ -15,7 +16,7 @@ const parseTools = {
   rxps: {
     info: /^{"/,
     lineTime: /^\[(\d+),\d+\]/,
-    lineTime2: /^\[([\d:.]+)\]/,
+    lineTime2: leadingLrcTime,
     wordTime: /\(\d+,\d+\)/,
     wordTimeAll: /(\(\d+,\d+\))/g,
     timeLabelFixRxp: /(?:\.0+|0+)$/,
@@ -102,14 +103,6 @@ const parseTools = {
   removeTag(str) {
     return str.replace(/^[\S\s]*?LyricContent="/, '').replace(/"\/>[\S\s]*?$/, '')
   },
-  getIntv(interval) {
-    if (!interval) return 0
-    if (!interval.includes('.')) interval += '.0'
-    let arr = interval.split(/:|\./)
-    while (arr.length < 3) arr.unshift('0')
-    const [m, s, ms] = arr
-    return parseInt(m) * 3600000 + parseInt(s) * 1000 + parseInt(ms)
-  },
   fixRlrcTimeTag(rlrc, lrc) {
     // console.log(lrc)
     // console.log(rlrc)
@@ -122,13 +115,13 @@ const parseTools = {
       if (!result) return
       const words = line.replace(this.rxps.lineTime2, '')
       if (!words.trim()) return
-      const t1 = this.getIntv(result[1])
+      const t1 = getLrcTimeMs(result[1])
 
       while (lrcLines.length) {
         const lrcLine = lrcLines.shift()
         const lrcLineResult = this.rxps.lineTime2.exec(lrcLine)
         if (!lrcLineResult) continue
-        const t2 = this.getIntv(lrcLineResult[1])
+        const t2 = getLrcTimeMs(lrcLineResult[1])
         if (Math.abs(t1 - t2) < 100) {
           newLrc.push(line.replace(this.rxps.lineTime2, lrcLineResult[0]))
           break
@@ -152,17 +145,13 @@ const parseTools = {
       if (!result) return
       const words = line.replace(this.rxps.lineTime2, '')
       if (!words.trim()) return
-      let time = result[1]
-      if (time.includes('.')) {
-        time += ''.padStart(3 - time.split('.')[1].length, '0')
-      }
-      const t1 = this.getIntv(time)
+      const t1 = getLrcTimeMs(result[1])
 
       while (lrcLines.length) {
         const lrcLine = lrcLines.shift()
         const lrcLineResult = this.rxps.lineTime2.exec(lrcLine)
         if (!lrcLineResult) continue
-        const t2 = this.getIntv(lrcLineResult[1])
+        const t2 = getLrcTimeMs(lrcLineResult[1])
         if (Math.abs(t1 - t2) < 100) {
           newLrc.push(line.replace(this.rxps.lineTime2, lrcLineResult[0]))
           break

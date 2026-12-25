@@ -1,6 +1,7 @@
 import { httpFetch } from '../../request'
 import { decodeLyric, lrcTools } from './util'
 import { decodeName } from '../../index'
+import { leadingLrcTime } from '@common/utils/lyricUtils/lrc'
 
 /*
 export default {
@@ -90,7 +91,6 @@ export default {
 // console.log(buildParams('207527604', false))
 // console.log(buildParams('207527604', true))
 
-const timeExp = /^\[([\d:.]*)\]{1}/g
 const existTimeExp = /\[\d{1,2}:.*\d{1,4}]/
 const lyricxTag = /^<-?\d+,-?\d+>/
 export default {
@@ -184,11 +184,10 @@ export default {
     let lrcArr = []
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i].trim()
-      let result = timeExp.exec(line)
+      const result = leadingLrcTime.exec(line)
       if (result) {
-        const text = line.replace(timeExp, '').trim()
-        let time = RegExp.$1
-        if (/\.\d\d$/.test(time)) time += '0'
+        const text = line.slice(result[0].length).trim()
+        const time = result[1].replace(/\.(\d{1,4})$/, (_, fraction) => '.' + fraction.padEnd(3, '0').slice(0, 3))
         lrcArr.push({
           time,
           text,

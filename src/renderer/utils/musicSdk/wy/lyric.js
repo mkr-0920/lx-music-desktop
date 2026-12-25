@@ -1,5 +1,6 @@
 import { httpFetch } from '../../request'
 import { eapi } from './utils/crypto'
+import { getLrcTimeMs, leadingLrcTime } from '@common/utils/lyricUtils/lrc'
 // import { decodeName } from '../..'
 
 // const parseLyric = (str, lrc) => {
@@ -60,13 +61,10 @@ const parseTools = {
     lineTime: /^\[(\d+),\d+\]/,
     wordTime: /\(\d+,\d+,\d+\)/,
     wordTimeAll: /(\(\d+,\d+,\d+\))/g,
-    timeMs2: /\[\d+:\d+\.\d{2}]/,
-    timeMs3: /\[\d+:\d+\.\d{3}]/,
   },
-  msFormat(timeMs, pad3 = true) {
+  msFormat(timeMs) {
     if (Number.isNaN(timeMs)) return ''
-    let ms = (timeMs % 1000).toString().padStart(pad3 ? 3 : 2, '0')
-    if (!pad3 && ms.length > 2) ms = ms.slice(0, 2)
+    const ms = (timeMs % 1000).toString().padStart(3, '0')
     timeMs /= 1000
     let m = parseInt(timeMs / 60).toString().padStart(2, '0')
     timeMs %= 60
@@ -116,31 +114,22 @@ const parseTools = {
     str = str.trim()
     str = str.replace(/\r/g, '')
     if (!str) return null
-    const isPad3 = this.rxps.timeMs3.test(str) || !this.rxps.timeMs2.test(str)
     const lines = str.split('\n')
     return lines.map(line => {
       if (!this.rxps.info.test(line)) return line
       try {
         const info = JSON.parse(line)
-        const timeTag = this.msFormat(info.t, isPad3)
+        const timeTag = this.msFormat(info.t)
         return timeTag ? `${timeTag}${info.c.map(t => t.tx).join('')}` : ''
       } catch {
         return ''
       }
     })
   },
-  getIntv(interval) {
-    if (!interval) return 0
-    if (!interval.includes('.')) interval += '.0'
-    let arr = interval.split(/:|\./)
-    while (arr.length < 3) arr.unshift('0')
-    const [m, s, ms] = arr
-    return parseInt(m) * 3600000 + parseInt(s) * 1000 + parseInt(ms)
-  },
   fixTimeTag(lrc, targetlrc) {
     let lrcLines = lrc.split('\n')
     const targetlrcLines = targetlrc.split('\n')
-    const timeRxp = /^\[([\d:.]+)\]/
+    const timeRxp = leadingLrcTime
     let temp = []
     let newLrc = []
     targetlrcLines.forEach((line) => {
@@ -148,13 +137,13 @@ const parseTools = {
       if (!result) return
       const words = line.replace(timeRxp, '')
       if (!words.trim()) return
-      const t1 = this.getIntv(result[1])
+      const t1 = getLrcTimeMs(result[1])
 
       while (lrcLines.length) {
         const lrcLine = lrcLines.shift()
         const lrcLineResult = timeRxp.exec(lrcLine)
         if (!lrcLineResult) continue
-        const t2 = this.getIntv(lrcLineResult[1])
+        const t2 = getLrcTimeMs(lrcLineResult[1])
         if (Math.abs(t1 - t2) < 100) {
           const lrc = line.replace(timeRxp, lrcLineResult[0]).trim()
           if (!lrc) continue
