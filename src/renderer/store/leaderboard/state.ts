@@ -15,6 +15,7 @@ export interface BoardItem {
   id: string
   name: string
   bangid: string
+  owned?: boolean
 }
 export interface Board {
   list: BoardItem[]

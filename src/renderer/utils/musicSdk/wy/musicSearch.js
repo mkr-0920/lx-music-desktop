@@ -8,12 +8,13 @@ export default {
   allPage: 1,
   handleResult,
   musicSearch(str, page, limit) {
-    const searchRequest = eapiRequest('/api/search/song/list/page', {
+    const searchRequest = eapiRequest('/api/search/song/page', {
       keyword: str,
       scene: 'normal',
-      limit: String(limit),
-      offset: String(limit * (page - 1)),
-      needCorrect: 'true',
+      limit,
+      offset: limit * (page - 1),
+      total: page == 1,
+      needCorrect: '1',
       channel: 'typing',
       e_r: true,
     }, 'pc')
@@ -36,12 +37,12 @@ export default {
 
       this.total = result.data?.totalCount || 0
       this.page = page
-      this.allPage = Math.ceil(this.total / this.limit)
+      this.allPage = Math.ceil(this.total / limit)
 
       return {
         list,
         allPage: this.allPage,
-        limit: this.limit,
+        limit,
         total: this.total,
         source: 'wy',
       }

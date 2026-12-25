@@ -1,35 +1,27 @@
-import { httpFetch } from '../../request'
-import { weapi } from './utils/crypto'
+import { weapiRequest } from './utils/index'
 import { formatPlayTime, sizeFormate } from '../../index'
+import { formatSingerName } from '../utils'
 // https://github.com/Binaryify/NeteaseCloudMusicApi/blob/master/module/song_detail.js
 
 export default {
-  getSinger(singers) {
-    let arr = []
-    singers?.forEach(singer => {
-      arr.push(singer.name)
-    })
-    return arr.join('、')
-  },
   filterList({ songs, privileges }) {
     // console.log(songs, privileges)
     const list = []
-    songs.forEach((item, index) => {
+    const privilegesById = new Map((privileges ?? []).map(privilege => [String(privilege.id), privilege]))
+    songs.forEach(item => {
       const types = []
       const _types = {}
       let size
-      let privilege = privileges[index]
-      if (privilege.id !== item.id) privilege = privileges.find(p => p.id === item.id)
-      if (!privilege) return
+      const privilege = privilegesById.get(String(item.id))
 
-      if (privilege.maxBrLevel == 'hires') {
+      if (privilege?.maxBrLevel == 'hires') {
         size = item.hr ? sizeFormate(item.hr.size) : null
         types.push({ type: 'flac24bit', size })
         _types.flac24bit = {
           size,
         }
       }
-      switch (privilege.maxbr) {
+      switch (privilege?.maxbr) {
         case 999000:
           size = item.sq ? sizeFormate(item.sq.size) : null
           types.push({ type: 'flac', size })
@@ -71,7 +63,7 @@ export default {
         })
       } else {
         list.push({
-          singer: this.getSinger(item.ar),
+          singer: formatSingerName(item.ar),
           name: item.name ?? '',
           albumName: item.al?.name,
           albumId: item.al?.id,
@@ -90,22 +82,13 @@ export default {
     // console.log(list)
     return list
   },
-  async getList(ids = [], retryNum = 0) {
-    if (retryNum > 2) return Promise.reject(new Error('try max num'))
-
-    const requestObj = httpFetch('https://music.163.com/weapi/v3/song/detail', {
-      method: 'post',
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
-        origin: 'https://music.163.com',
-      },
-      form: weapi({
-        c: '[' + ids.map(id => ('{"id":' + id + '}')).join(',') + ']',
-        ids: '[' + ids.join(',') + ']',
-      }),
-    })
-    const { body, statusCode } = await requestObj.promise
-    if (statusCode != 200 || body.code !== 200) throw new Error('获取歌曲详情失败')
+  async getList(ids = [], cookie) {
+    const { body, statusCode } = await weapiRequest('/v3/song/detail', {
+      c: JSON.stringify(ids.map(id => ({ id }))),
+    }, cookie).promise
+    if (statusCode !== 200 || body?.code !== 200 || !Array.isArray(body.songs)) {
+      throw new Error(body?.message || `获取网易云歌曲详情失败 (${body?.code ?? statusCode})`)
+    }
     // console.log(body)
     return { source: 'wy', list: this.filterList(body) }
   },

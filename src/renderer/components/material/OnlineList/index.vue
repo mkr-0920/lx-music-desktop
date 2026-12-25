@@ -11,14 +11,17 @@
               <th class="nobreak" style="width: 22%;">{{ $t('music_singer') }}</th>
               <th class="nobreak" style="width: 22%;">{{ $t('music_album') }}</th>
               <th class="nobreak" style="width: 9%;">{{ $t('music_time') }}</th>
+              <th v-if="showSongRedCount" class="song-red-count-column">{{ $t('music_wy_red_count') }}</th>
               <th class="nobreak" style="width: 16%;">{{ $t('action') }}</th>
             </tr>
             <tr v-else>
               <th class="num" style="width: 5%;">#</th>
               <th class="nobreak">{{ $t('music_name') }}</th>
               <th class="nobreak" style="width: 24%;">{{ $t('music_singer') }}</th>
-              <th class="nobreak" style="width: 27%;">{{ $t('music_album') }}</th>
+              <th v-if="!editing" class="nobreak" style="width: 27%;">{{ $t('music_album') }}</th>
+              <th v-if="editing" style="width: 38px;">收录</th>
               <th class="nobreak" style="width: 10%;">{{ $t('music_time') }}</th>
+              <th v-if="showSongRedCount" class="song-red-count-column">{{ $t('music_wy_red_count') }}</th>
             </tr>
           </thead>
         </table>
@@ -44,6 +47,7 @@
                 <div class="list-item-cell" style="flex: 0 0 22%;"><span class="select" :aria-label="item.singer">{{ item.singer }}</span></div>
                 <div class="list-item-cell" style="flex: 0 0 22%;"><span class="select" :aria-label="item.meta.albumName">{{ item.meta.albumName }}</span></div>
                 <div class="list-item-cell" style="flex: 0 0 9%;"><span class="no-select">{{ item.interval || '--/--' }}</span></div>
+                <material-song-red-count v-if="showSongRedCount" :music-info="item" />
                 <div class="list-item-cell" style="flex: 0 0 16%; padding-left: 0; padding-right: 0;">
                   <material-list-buttons :index="index" :remove-btn="false" :download-btn="assertApiSupport(item.source)" :play-btn="checkApiSource ? assertApiSupport(item.source) : true" @btn-click="handleListBtnClick" />
                 </div>
@@ -59,6 +63,8 @@
             <template #default="{ item, index }">
               <div
                 class="list-item" :class="[{ selected: rightClickSelectedIndex == index }, { active: selectedList.includes(item) }]"
+                :draggable="editing && item.source == 'wy'"
+                @dragstart="editing && item.source == 'wy' && dragSongs($event, item)" @dragend="endDrag"
                 @click="handleListItemClick($event, index)" @contextmenu="handleListItemRightClick($event, index)"
               >
                 <div class="list-item-cell no-select num" style="flex: 0 0 5%;" @click.stop>{{ index + 1 }}</div>
@@ -72,8 +78,15 @@
                   <span v-if="sourceTag" class="no-select badge badge-theme-tertiary">{{ item.source }}</span>
                 </div>
                 <div class="list-item-cell" style="flex: 0 0 24%;"><span class="select" :aria-label="item.singer">{{ item.singer }}</span></div>
-                <div class="list-item-cell" style="flex: 0 0 27%;"><span class="select" :aria-label="item.meta.albumName">{{ item.meta.albumName }}</span></div>
+                <div v-if="editing" :class="$style.pick">
+                  <button
+                    v-if="item.source == 'wy'" :title="included.has(item.id) ? '定位到歌单' : '添加到歌单'"
+                    @click.stop="pick(item)" @dblclick.stop
+                  >{{ included.has(item.id) ? '✓' : '＋' }}</button>
+                </div>
+                <div v-else class="list-item-cell" style="flex: 0 0 27%;"><span class="select" :aria-label="item.meta.albumName">{{ item.meta.albumName }}</span></div>
                 <div class="list-item-cell" style="flex: 0 0 10%;"><span class="no-select">{{ item.interval || '--/--' }}</span></div>
+                <material-song-red-count v-if="showSongRedCount" :music-info="item" />
               </div>
             </template>
             <template #footer>
@@ -103,9 +116,10 @@
 </template>
 
 <script>
+import { ready, included, insertSongs, locate, startDrag, endDrag } from '@renderer/store/list/editor'
 import { clipboardWriteText } from '@renderer/utils/clipboard'
 import { assertApiSupport } from '@renderer/store/utils'
-import { ref } from '@common/utils/vueTools'
+import { computed, ref } from '@common/utils/vueTools'
 import useList from './useList'
 import useMenu from './useMenu'
 import usePlay from './usePlay'
@@ -149,7 +163,9 @@ export default {
   },
   emits: ['show-menu', 'play-list', 'togglePage'],
   setup(props, { emit }) {
-    const actionButtonsVisible = appSetting['list.actionButtonsVisible']
+    const editing = computed(() => ready.value && props.list.some(item => item.source == 'wy'))
+    const actionButtonsVisible = computed(() => !editing.value && appSetting['list.actionButtonsVisible'])
+    const showSongRedCount = computed(() => appSetting['list.isShowWyRedCount'] && props.list.some(item => item.source === 'wy'))
     const rightClickSelectedIndex = ref(-1)
     const dom_listContent = ref(null)
     const listRef = ref(null)
@@ -207,6 +223,13 @@ export default {
       handleDislikeMusic,
     })
 
+    const selection = item => selectedList.value.includes(item)
+      ? props.list.filter(song => song.source == 'wy' && selectedList.value.includes(song))
+      : [item]
+    const pick = item => {
+      if (included.value.has(item.id)) locate(item.id)
+      else void insertSongs(selection(item))
+    }
     const handleListItemClick = (event, index) => {
       if (rightClickSelectedIndex.value > -1) return
       handleSelectData(index)
@@ -290,7 +313,13 @@ export default {
       scrollToTop,
       scrollTo,
       getScrollTop,
+      editing,
+      included,
+      pick,
+      dragSongs: (event, item) => { startDrag(event, selection(item)) },
+      endDrag,
       actionButtonsVisible,
+      showSongRedCount,
     }
   },
 }
@@ -299,7 +328,24 @@ export default {
 
 <style lang="less" module>
 @import '@renderer/assets/styles/layout.less';
+.pick {
+  flex: 0 0 38px;
+  text-align: center;
+  button {
+    width: 30px;
+    height: 26px;
+    background: transparent;
+    color: var(--color-primary);
+    font-size: 17px;
+    cursor: pointer;
+    &:hover { background: var(--color-primary-background-hover); }
+  }
+}
 .songList {
+  [draggable="true"] {
+    -webkit-user-drag: element;
+    cursor: grab;
+  }
   overflow: hidden;
   height: 100%;
   display: flex;

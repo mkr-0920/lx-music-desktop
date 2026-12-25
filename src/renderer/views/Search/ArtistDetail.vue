@@ -6,12 +6,14 @@
         <h2>{{ artist.name }}</h2>
         <p>{{ loading ? $t('artist__loading_albums', { count: albums.length }) : $t('artist__album_count', { count: albums.length }) }}</p>
       </div>
+      <base-btn v-if="resume" :title="resume.name" @click="handleAlbumClick(resume)">继续浏览</base-btn>
+      <base-btn v-if="!editorOpen" @click="openEditor()">双栏编辑</base-btn>
       <base-tab v-model="sort" :list="sortOptions" :disabled="loading" @change="handleSortChange" />
       <base-btn @click="router.back()">{{ $t('back') }}</base-btn>
     </div>
     <div :class="$style.content">
       <div v-if="error && !albums.length" :class="$style.tip">{{ $t('list__load_failed') }}</div>
-      <AlbumGrid v-else ref="listRef" :list-info="listInfo" @click-item="handleAlbumClick" />
+      <AlbumGrid v-else ref="listRef" :list-info="listInfo" :visited="history" @click-item="handleAlbumClick" />
     </div>
   </div>
 </template>
@@ -19,7 +21,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from '@common/utils/vueTools'
 import { onBeforeRouteLeave, useRoute, useRouter } from '@common/utils/vueRouter'
-import music from '@renderer/utils/musicSdk'
+import { openEditor, editorOpen } from '@renderer/store/list/editor'
+import { loadAlbumPage, sortAlbums, useAlbumProgress } from './albumProgress'
 import AlbumGrid from '@renderer/components/material/AlbumList.vue'
 
 const route = useRoute()
@@ -47,9 +50,9 @@ const sortOptions = computed(() => [
   { id: 'newest', label: window.i18n.t('artist__sort_newest') },
   { id: 'oldest', label: window.i18n.t('artist__sort_oldest') },
 ])
-const sortedAlbums = computed(() => [...albums.value].sort((a, b) => sort.value == 'oldest'
-  ? a.publishTimestamp - b.publishTimestamp
-  : b.publishTimestamp - a.publishTimestamp))
+const { history } = useAlbumProgress()
+const sortedAlbums = computed(() => sortAlbums(albums.value, sort.value))
+const resume = computed(() => albums.value.find(item => item.id == history.value[0]))
 const listInfo = computed(() => ({
   list: sortedAlbums.value,
   total: sortedAlbums.value.length,
@@ -73,7 +76,7 @@ const useCache = (id: string) => {
       caches.unshift(cache)
     }
   } else {
-    cache = { id, name: '', img: '', albums: [], sort: 'newest', scrollPosition: 0, nextPage: 1, more: true }
+    cache = { id, name: '', img: '', albums: [], sort: localStorage.getItem('wy-sort:' + id) ?? 'newest', scrollPosition: 0, nextPage: 1, more: true }
     caches.unshift(cache)
   }
   if (caches.length > MAX_CACHE_SIZE) caches.length = MAX_CACHE_SIZE
@@ -84,6 +87,7 @@ const loadAlbums = async(id: string) => {
   const token = ++loadToken
   const cache = useCache(id)
 
+  sort.value = cache.sort
   // 先渲染已缓存的部分：可能是完整列表，也可能是上次中途离开时留下的前几页
   if (cache.albums.length) {
     albums.value = cache.albums.slice()
@@ -109,7 +113,7 @@ const loadAlbums = async(id: string) => {
   error.value = false
   try {
     while (cache.more) {
-      const result = await (music as any).wy.artist.getAlbums(id, cache.nextPage)
+      const result = await loadAlbumPage(id, cache.nextPage)
       // 组件已卸载或已切到别的歌手：丢弃本页结果，且不推进 nextPage，下次重新拉这一页
       if (token != loadToken) return
       if (result.artist) {
@@ -152,7 +156,6 @@ watch(() => route.query.id, (id) => {
 
 onBeforeRouteLeave(saveViewState)
 onBeforeUnmount(() => {
-  saveViewState()
   // 让仍在跑的分页循环在下次 await 返回时自行退出，避免卸载后继续发请求 / 回写缓存
   loadToken++
 })
@@ -160,20 +163,21 @@ onBeforeUnmount(() => {
 const handleSortChange = (value: string) => {
   // 排序纯前端处理（sortedAlbums 会即时重排），只需同步到缓存
   const cache = findCache(String(route.query.id))
+  localStorage.setItem('wy-sort:' + String(route.query.id), value)
   if (cache) cache.sort = value == 'oldest' ? 'oldest' : 'newest'
 }
 
 const handleAlbumClick = (item: any) => {
   // 滚动位置由 onBeforeRouteLeave 统一保存
-  void router.push({ path: '/songList/detail', query: { id: item.id, source: 'wy', type: 'album' } })
+  void router.push({ path: '/songList/detail', query: { id: item.id, source: 'wy', type: 'album', artistId: route.query.id } })
 }
 </script>
 
 <style lang="less" module>
 .container { display: flex; flex-direction: column; }
-.header { height: 90px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 15px; }
+.header { min-height: 90px; flex-wrap: wrap; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 15px; }
 .avatar { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; }
-.info { min-width: 0; flex: auto; }
+.info { min-width: 88px; flex: auto; }
 .info h2, .info p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .info p { margin-top: 6px; color: var(--color-font-label); font-size: 12px; }
 .content { position: relative; flex: auto; min-height: 0; }

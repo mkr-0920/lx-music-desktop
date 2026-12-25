@@ -47,7 +47,9 @@ const doLoad = async(userId: string) => {
       // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
       if (!ids.has(key)) delete wyDirtyStatus[key]
     }
-    await Promise.all(result.list.map(async item => updateWyDirtyStatus(item.id)))
+    await Promise.all(result.list.map(async item => updateWyDirtyStatus(item.id).catch((error: unknown) => {
+      console.error('[WY User List] Failed to check playlist draft:', item.id, error)
+    })))
   } catch (error) {
     console.error('[WY User List] Failed to load playlists:', error)
     wyLists.value = []

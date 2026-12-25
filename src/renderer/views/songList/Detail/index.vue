@@ -5,6 +5,11 @@
         </div>
       <div :class="$style.songListHeaderMiddle">
         <h3 :title="listDetailInfo.info.name">{{ listDetailInfo.info.name }}</h3>
+        <div v-if="listDetailInfo.source == 'wy' && listDetailInfo.detailType == 'songList' && listDetailInfo.info.name" :class="$style.stats">
+          <span><svg-icon name="music" />{{ listDetailInfo.total }}</span>
+          <span v-if="listDetailInfo.info.play_count"><svg-icon name="headphones" />{{ listDetailInfo.info.play_count }}</span>
+          <CollectCount v-if="listDetailInfo.info.collect_count != null" :count="listDetailInfo.info.collect_count" />
+        </div>
         <p :title="listDetailInfo.info.desc">{{ listDetailInfo.info.desc }}</p>
       </div>
       <div :class="$style.songListHeaderRight">
@@ -25,6 +30,18 @@
         <base-btn :class="$style.headerRightBtn" @click="handleBack">{{ $t('back') }}</base-btn>
       </div>
     </div>
+    <div v-if="isWyAlbum" :class="$style.albumTools">
+      <template v-if="albumIndex >= 0">
+        <base-btn :disabled="albumIndex == 0" @click="step(-1)">上一张</base-btn>
+        <span>{{ albumIndex + 1 }} / {{ sequence.length }}</span>
+        <base-btn :disabled="albumIndex == sequence.length - 1" @click="step(1)">下一张</base-btn>
+      </template>
+      <template v-if="ready">
+        <span>已收录 {{ collected }} / {{ listDetailInfo.list.length }}</span>
+        <base-btn :disabled="collected == listDetailInfo.list.length" @click="insertSongs(listDetailInfo.list)">添加全部</base-btn>
+      </template>
+      <base-btn v-else-if="!editorOpen" @click="openEditor()">双栏编辑</base-btn>
+    </div>
     <div :class="$style.list">
       <material-online-list
         ref="listRef"
@@ -41,7 +58,10 @@
 </template>
 
 <script lang="ts">
-import { ref, watch } from '@common/utils/vueTools'
+import CollectCount from '../CollectCount.vue'
+import { openEditor, editorOpen, ready, included, insertSongs } from '@renderer/store/list/editor'
+import { useAlbumSequence, useAlbumProgress } from '../../Search/albumProgress'
+import { computed, ref, watch } from '@common/utils/vueTools'
 import { listDetailInfo } from '@renderer/store/songList/state'
 import { setVisibleListDetail } from '@renderer/store/songList/action'
 // 【引入 useRoute】用来判断当前是不是专辑页
@@ -107,6 +127,7 @@ const verifyQueryParams = async function(this: any, to: { query: Query, path: st
 
 
 export default {
+  components: { CollectCount },
   beforeRouteEnter: verifyQueryParams,
   beforeRouteUpdate: verifyQueryParams,
   setup() {
@@ -119,6 +140,19 @@ export default {
       getListData,
       handlePlayList,
     } = useList()
+
+    const isWyAlbum = computed(() => route.query.type == 'album' && route.query.source == 'wy')
+    const sequence = useAlbumSequence()
+    const albumIndex = computed(() => sequence.value.findIndex(item => item.id == route.query.id))
+    const collected = computed(() => listDetailInfo.list.filter(item => included.value.has(item.id)).length)
+    const step = (offset: number) => {
+      const album = sequence.value[albumIndex.value + offset]
+      if (album) void router.replace({ path: route.path, query: { ...route.query, id: album.id } })
+    }
+    const { remember } = useAlbumProgress()
+    watch(() => listDetailInfo.list, () => {
+      if (isWyAlbum.value && route.query.artistId && listDetailInfo.id == route.query.id && listDetailInfo.list.length) remember(listDetailInfo.id)
+    }, { immediate: true })
 
     const saveScrollPosition = () => {
       const scrollTop = listRef.value?.getScrollTop?.()
@@ -134,7 +168,7 @@ export default {
     const handleBack = () => {
       saveScrollPosition()
       setVisibleListDetail(false)
-      if (window.lx.songListInfo.fromName) void router.replace({ name: window.lx.songListInfo.fromName })
+      if (!route.query.artistId && window.lx.songListInfo.fromName) void router.replace({ name: window.lx.songListInfo.fromName })
       else router.back()
     }
 
@@ -159,6 +193,15 @@ export default {
     })
 
     return {
+      isWyAlbum,
+      sequence,
+      albumIndex,
+      step,
+      collected,
+      ready,
+      editorOpen,
+      openEditor,
+      insertSongs,
       source,
       id,
       page,
@@ -183,6 +226,15 @@ export default {
   flex-flow: column nowrap;
 }
 
+.albumTools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 15px;
+  font-size: 12px;
+  color: var(--color-font-label);
+}
 .songListHeader {
   flex: none;
   display: flex;
@@ -202,17 +254,16 @@ export default {
   opacity: .9;
   box-shadow: 0 0 2px 0 rgba(0,0,0,.2);
 }
-.playNum {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  padding: 4px;
-  background-color: rgba(0, 0, 0, 0.4);
-  color: #fff;
+.stats {
+  display: flex;
+  gap: 15px;
+  margin-bottom: 5px;
+  color: var(--color-font-label);
   font-size: 12px;
-  text-align: right;
-  .mixin-ellipsis-1();
+  line-height: 1.2;
+  svg {
+    margin-right: 2px;
+  }
 }
 
 .songListHeaderMiddle {
@@ -230,6 +281,9 @@ export default {
     font-size: 12px;
     line-height: 1.2;
     color: var(--color-font-label);
+  }
+  .stats + p {
+    .mixin-ellipsis(2);
   }
 }
 .songListHeaderRight {

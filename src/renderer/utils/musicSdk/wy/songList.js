@@ -3,11 +3,10 @@
 // https://github.com/Binaryify/NeteaseCloudMusicApi/blob/master/module/top_playlist.js
 // https://github.com/Binaryify/NeteaseCloudMusicApi/blob/master/module/playlist_detail.js
 
-import { weapi, linuxapi, eapi } from './utils/crypto'
+import { weapi, eapi } from './utils/crypto'
 import { httpFetch } from '../../request'
-import { formatPlayTime, sizeFormate, dateFormat, formatPlayCount } from '../../index'
-import musicDetailApi from './musicDetail'
-import { formatSingerName } from '../utils'
+import { dateFormat, formatPlayCount } from '../../index'
+import { getPlaylistDetail, getPlaylistTracks, playlistPageSize } from './playlist'
 
 const eapiRequest = (url, data) => {
   return httpFetch('http://interface.music.163.com/eapi/batch', {
@@ -25,9 +24,7 @@ export default {
   _requestObj_hotTags: null,
   _requestObj_list: null,
   limit_list: 30,
-  limit_song: 100000,
   successCode: 200,
-  cookie: 'MUSIC_U=',
   sortList: [
     {
       name: '最热',
@@ -75,141 +72,26 @@ export default {
     }
     return { id, cookie }
   },
-  async getListDetail(rawId, page, tryNum = 0) { // 获取歌曲列表内的音乐
-    if (tryNum > 2) return Promise.reject(new Error('try max num'))
-
+  async getListDetail(rawId, page) { // 获取歌曲列表内的音乐
     const { id, cookie } = await this.getListId(rawId)
-    if (cookie) this.cookie = cookie
-
-    const requestObj_listDetail = httpFetch('https://music.163.com/api/linux/forward', {
-      method: 'post',
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
-        Cookie: this.cookie,
-      },
-      form: linuxapi({
-        method: 'POST',
-        url: 'https://music.163.com/api/v3/playlist/detail',
-        params: {
-          id,
-          n: this.limit_song,
-          s: 8,
-        },
-      }),
-    })
-    const { statusCode, body } = await requestObj_listDetail.promise
-    if (statusCode !== 200 || body.code !== this.successCode) return this.getListDetail(id, page, ++tryNum)
-    let limit = 1000
-    let rangeStart = (page - 1) * limit
-    // console.log(body)
-    let list
-    if (body.playlist.trackIds.length == body.privileges.length) {
-      list = this.filterListDetail(body)
-    } else {
-      try {
-        list = (await musicDetailApi.getList(body.playlist.trackIds.slice(rangeStart, limit * page).map(trackId => trackId.id))).list
-      } catch (err) {
-        console.log(err)
-        if (err.message == 'try max num') {
-          throw err
-        } else {
-          return this.getListDetail(id, page, ++tryNum)
-        }
-      }
-    }
-    // console.log(list)
+    const playlist = await getPlaylistDetail(id, cookie)
+    const limit = playlistPageSize
+    const list = await getPlaylistTracks(playlist.trackIds.slice((page - 1) * limit, page * limit), cookie)
     return {
       list,
       page,
       limit,
-      total: body.playlist.trackIds.length,
+      total: playlist.trackIds.length,
       source: 'wy',
       info: {
-        play_count: formatPlayCount(body.playlist.playCount),
-        name: body.playlist.name,
-        img: body.playlist.coverImgUrl,
-        desc: body.playlist.description,
-        author: body.playlist.creator.nickname,
+        play_count: formatPlayCount(playlist.playCount),
+        collect_count: playlist.subscribedCount,
+        name: playlist.name,
+        img: playlist.coverImgUrl,
+        desc: playlist.description,
+        author: playlist.creator?.nickname,
       },
     }
-  },
-  filterListDetail({ playlist: { tracks }, privileges }) {
-    // console.log(tracks, privileges)
-    const list = []
-    tracks.forEach((item, index) => {
-      const types = []
-      const _types = {}
-      let size
-      let privilege = privileges[index]
-      if (privilege.id !== item.id) privilege = privileges.find(p => p.id === item.id)
-      if (!privilege) return
-
-      if (privilege.maxBrLevel == 'hires') {
-        size = item.hr ? sizeFormate(item.hr.size) : null
-        types.push({ type: 'flac24bit', size })
-        _types.flac24bit = {
-          size,
-        }
-      }
-      switch (privilege.maxbr) {
-        case 999000:
-          size = null
-          types.push({ type: 'flac', size })
-          _types.flac = {
-            size,
-          }
-        case 320000:
-          size = item.h ? sizeFormate(item.h.size) : null
-          types.push({ type: '320k', size })
-          _types['320k'] = {
-            size,
-          }
-        case 192000:
-        case 128000:
-          size = item.l ? sizeFormate(item.l.size) : null
-          types.push({ type: '128k', size })
-          _types['128k'] = {
-            size,
-          }
-      }
-
-      types.reverse()
-
-      if (item.pc) {
-        list.push({
-          singer: item.pc.ar ?? '',
-          name: item.pc.sn ?? '',
-          albumName: item.pc.alb ?? '',
-          albumId: item.al?.id,
-          source: 'wy',
-          interval: formatPlayTime(item.dt / 1000),
-          songmid: item.id,
-          img: item.al?.picUrl ?? '',
-          lrc: null,
-          otherSource: null,
-          types,
-          _types,
-          typeUrl: {},
-        })
-      } else {
-        list.push({
-          singer: formatSingerName(item.ar, 'name'),
-          name: item.name ?? '',
-          albumName: item.al?.name,
-          albumId: item.al?.id,
-          source: 'wy',
-          interval: formatPlayTime(item.dt / 1000),
-          songmid: item.id,
-          img: item.al?.picUrl,
-          lrc: null,
-          otherSource: null,
-          types,
-          _types,
-          typeUrl: {},
-        })
-      }
-    })
-    return list
   },
 
   // 获取列表数据
@@ -242,6 +124,7 @@ export default {
     // console.log(rawData)
     return rawData.map(item => ({
       play_count: formatPlayCount(item.playCount),
+      collect_count: item.subscribedCount ?? item.bookCount,
       id: String(item.id),
       author: item.creator.nickname,
       name: item.name,

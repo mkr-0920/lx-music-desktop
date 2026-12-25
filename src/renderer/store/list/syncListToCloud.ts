@@ -37,7 +37,7 @@ const getRequestOptions = () => {
 /**
  * 获取网易云歌单详情 (仅获取 ID 列表)
  */
-const getRemotePlaylistTracks = async(playlistId: string): Promise<Set<string>> => {
+const getRemotePlaylistTracks = async(playlistId: string): Promise<string[]> => {
   const request = eapiRequest(
     '/api/v6/playlist/detail',
     {
@@ -56,8 +56,11 @@ const getRemotePlaylistTracks = async(playlistId: string): Promise<Set<string>> 
     throw new Error(body.message || `获取远程歌单失败 (Code: ${body.code})`)
   }
 
-  const trackIds = body.playlist?.trackIds || []
-  return new Set(trackIds.map((t: any) => String(t.id)))
+  const trackIds = body.playlist?.trackIds
+  if (!Array.isArray(trackIds) || (body.playlist.trackCount != null && trackIds.length != body.playlist.trackCount)) {
+    throw new Error('云端曲目不完整，请稍后重试')
+  }
+  return trackIds.map(t => String(t.id))
 }
 
 /**
@@ -96,7 +99,7 @@ const manipulateTracks = async(op: 'add' | 'del' | 'update', playlistId: string,
 /**
  * 同步本地列表到网易云 (主入口)
  */
-export default async(listInfo: LX.List.UserListInfo) => {
+export default async(listInfo: LX.List.UserListInfo, checkBaseline?: (ids: string[]) => boolean) => {
   if (!listInfo.sourceListId || listInfo.source !== 'wy') {
     toast('此列表未绑定网易云歌单ID，无法同步', 'error')
     return false
@@ -143,7 +146,11 @@ export default async(listInfo: LX.List.UserListInfo) => {
     }
 
     // 获取远程歌单当前状态
-    const currentSongIdSet = await getRemotePlaylistTracks(playlistId)
+    const currentIds = await getRemotePlaylistTracks(playlistId)
+    if (checkBaseline && !checkBaseline(currentIds)) {
+      throw new Error('云端曲目或顺序已变更。请先将草稿另存为本地歌单，再从云端刷新并核对')
+    }
+    const currentSongIdSet = new Set(currentIds)
     const targetSongIdSet = new Set(targetSongIds)
 
     // 计算差异
@@ -171,6 +178,8 @@ export default async(listInfo: LX.List.UserListInfo) => {
       await manipulateTracks('update', playlistId, targetSongIds)
     }
 
+    const result = await getRemotePlaylistTracks(playlistId)
+    if (result.join(',') != targetSongIds.join(',')) throw new Error('云端曲目或顺序与草稿不一致，请核对后再同步')
     console.log('[Sync] 同步完成')
     toast('同步至网易云成功！', 'success')
     return true

@@ -492,6 +492,11 @@ declare global {
       'list.isShowSource': boolean
 
       /**
+       * 是否在歌曲列表中显示网易云红心数
+       */
+      'list.isShowWyRedCount': boolean
+
+      /**
        * 是否自动恢复列表滚动位置（仅对我的列表有效）
        */
       'list.isSaveScrollLocation': boolean

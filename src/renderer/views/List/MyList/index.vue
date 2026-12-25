@@ -133,6 +133,7 @@
 </template>
 
 <script>
+import { openEditor } from '@renderer/store/list/editor'
 import { openUrl } from '@common/utils/electron'
 
 import musicSdk from '@renderer/utils/musicSdk'
@@ -222,6 +223,7 @@ export default {
       .filter(({ item }) => !isRemoteDraftList(item)))
     const localUserLists = computed(() => localUserListEntries.value.map(({ item }) => item))
     const remoteMenus = computed(() => [
+      { name: '双栏编辑', action: 'edit', disabled: !remoteMenuItem.value?.owned },
       {
         name: t('list__play'),
         action: 'play',
@@ -419,6 +421,7 @@ export default {
       isShowRemoteMenu.value = false
       if (!action || !remoteMenuItem.value) return
       const item = remoteMenuItem.value
+      if (action.action == 'edit') return openEditor(item.id)
       switch (action.action) {
         case 'play': {
           const targetList = await ensureWyRemoteDraft(item.id, item.name)

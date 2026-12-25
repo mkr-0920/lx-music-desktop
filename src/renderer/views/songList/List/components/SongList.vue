@@ -3,7 +3,7 @@
     <div v-show="!props.listInfo.noItemLabel" ref="dom_list_ref" :class="$style.listContent" class="scroll">
       <ul>
         <li v-for="item in props.listInfo.list" :key="item.id" :class="$style.item" @click="toDetail(item)">
-          <div :class="$style.image">
+          <div :class="[$style.image, item.collect_count != null && $style.square]">
             <img :class="$style.img" loading="lazy" decoding="async" :src="item.img">
           </div>
           <div :class="$style.desc">
@@ -11,9 +11,10 @@
             <div>
               <p :class="$style.author">{{ item.author }}</p>
               <p v-if="item.time" :class="$style.time">{{ item.time }}</p>
-              <div :class="$style.songlist_info">
+              <div :class="[$style.songlist_info, item.collect_count != null && $style.withCount]">
                 <span v-if="item.total != null"><svg-icon name="music" />{{ item.total }}</span>
                 <span v-if="item.play_count != null"><svg-icon name="headphones" />{{ item.play_count }}</span>
+                <CollectCount v-if="item.collect_count != null" :count="item.collect_count" />
                 <span v-if="visibleSource">{{ item.source }}</span>
               </div>
             </div>
@@ -34,6 +35,7 @@
 </template>
 
 <script setup lang="ts">
+import CollectCount from '../../CollectCount.vue'
 import { ref } from '@common/utils/vueTools'
 import type { ListInfo, ListInfoItem } from '@renderer/store/songList/state'
 import { useRoute, useRouter } from '@common/utils/vueRouter'
@@ -141,6 +143,9 @@ defineExpose({
 
   box-shadow: 0 0 2px 0 rgba(0,0,0,.2);
 }
+.square {
+  align-self: flex-start;
+}
 .img {
   width: 100%;
   height: 100%;
@@ -173,6 +178,10 @@ defineExpose({
   svg {
     margin-right: 2px;
   }
+}
+.withCount {
+  flex-wrap: wrap;
+  gap: 4px 8px;
 }
 .author {
   margin-top: 6px;

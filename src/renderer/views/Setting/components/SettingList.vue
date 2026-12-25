@@ -6,6 +6,8 @@ dd
   .gap-top
     base-checkbox(id="setting_list_showSource_enable" :model-value="appSetting['list.isShowSource']" :label="$t('setting__list_source')" @update:model-value="updateSetting({'list.isShowSource': $event})")
   .gap-top
+    base-checkbox(id="setting_list_showWyRedCount_enable" :model-value="appSetting['list.isShowWyRedCount']" :label="$t('setting__list_wy_red_count')" @update:model-value="updateSetting({'list.isShowWyRedCount': $event})")
+  .gap-top
     base-checkbox(id="setting_list_scroll_enable" :model-value="appSetting['list.isSaveScrollLocation']" :label="$t('setting__list_scroll')" @update:model-value="updateSetting({'list.isSaveScrollLocation': $event})")
   .gap-top
     base-checkbox(id="setting_list_clickAction_enable" :model-value="appSetting['list.isClickPlayList']" :label="$t('setting__list_click_action')" @update:model-value="updateSetting({'list.isClickPlayList': $event})")

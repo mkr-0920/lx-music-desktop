@@ -3,7 +3,10 @@
     <layout-aside id="left" />
     <div id="right">
       <layout-toolbar id="toolbar" />
-      <layout-view id="view" />
+      <div id="workspace">
+        <layout-view id="view" />
+        <PlaylistEditor v-if="editorOpen" />
+      </div>
       <layout-play-bar id="player" />
     </div>
     <layout-icons />
@@ -20,6 +23,8 @@
 import { onMounted } from '@common/utils/vueTools'
 // import BubbleCursor from '@common/utils/effects/cursor-effects/bubbleCursor'
 // import '@common/utils/effects/snow.min'
+import PlaylistEditor from './components/layout/PlaylistEditor.vue'
+import { editorOpen } from './store/list/editor'
 import useApp from '@renderer/core/useApp'
 
 useApp()
@@ -150,7 +155,13 @@ body {
 #toolbar, #player {
   flex: none;
 }
+#workspace {
+  display: flex;
+  flex: auto;
+  min-height: 0;
+}
 #view {
+  min-width: 0;
   position: relative;
   flex: auto;
   // display: flex;

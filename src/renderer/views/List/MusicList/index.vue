@@ -9,6 +9,7 @@
             <th class="nobreak" style="width: 22%;">{{ $t('music_singer') }}</th>
             <th class="nobreak" style="width: 22%;">{{ $t('music_album') }}</th>
             <th class="nobreak" style="width: 9%;">{{ $t('music_time') }}</th>
+            <th v-if="showSongRedCount" class="song-red-count-column">{{ $t('music_wy_red_count') }}</th>
             <th class="nobreak" style="width: 16%;">{{ $t('action') }}</th>
           </tr>
           <tr v-else>
@@ -17,6 +18,7 @@
             <th class="nobreak" style="width: 25%;">{{ $t('music_singer') }}</th>
             <th class="nobreak" style="width: 28%;">{{ $t('music_album') }}</th>
             <th class="nobreak" style="width: 10%;">{{ $t('music_time') }}</th>
+            <th v-if="showSongRedCount" class="song-red-count-column">{{ $t('music_wy_red_count') }}</th>
           </tr>
         </thead>
       </table>
@@ -48,6 +50,7 @@
           <div class="list-item-cell" style="flex: 0 0 22%;"><span class="select" :aria-label="item.singer">{{ item.singer }}</span></div>
           <div class="list-item-cell" style="flex: 0 0 22%;"><span class="select" :aria-label="item.meta.albumName">{{ item.meta.albumName }}</span></div>
           <div class="list-item-cell" style="flex: 0 0 9%;"><span class="no-select">{{ item.interval || '--/--' }}</span></div>
+          <material-song-red-count v-if="showSongRedCount" :music-info="item" />
           <div class="list-item-cell" style="flex: 0 0 16%; padding-left: 0; padding-right: 0;">
             <material-list-buttons :index="index" :download-btn="assertApiSupport(item.source) && item.source != 'local'" @btn-click="handleListBtnClick" />
           </div>
@@ -80,6 +83,7 @@
           <div class="list-item-cell" style="flex: 0 0 25%;"><span class="select" :aria-label="item.singer">{{ item.singer }}</span></div>
           <div class="list-item-cell" style="flex: 0 0 28%;"><span class="select" :aria-label="item.meta.albumName">{{ item.meta.albumName }}</span></div>
           <div class="list-item-cell" style="flex: 0 0 10%;"><span class="no-select">{{ item.interval || '--/--' }}</span></div>
+          <material-song-red-count v-if="showSongRedCount" :music-info="item" />
         </div>
       </base-virtualized-list>
     </div>
@@ -104,7 +108,8 @@
 </template>
 
 <script>
-import { clipboardWriteText } from '@common/utils/electron'
+import { clipboardWriteText } from '@renderer/utils/clipboard'
+import { computed } from '@common/utils/vueTools'
 import { assertApiSupport } from '@renderer/store/utils'
 import SearchList from './components/SearchList.vue'
 import MusicSortModal from './components/MusicSortModal.vue'
@@ -162,6 +167,7 @@ export default {
       isShowSource,
       excludeListIds,
     } = useListInfo({ props, onLoadedList })
+    const showSongRedCount = computed(() => appSetting['list.isShowWyRedCount'] && list.value.some(item => item.source === 'wy'))
 
     const {
       selectedList,
@@ -350,6 +356,7 @@ export default {
       handleRestoreScroll,
 
       actionButtonsVisible,
+      showSongRedCount,
 
       isShowMusicToggleModal,
       selectedToggleMusicInfo,

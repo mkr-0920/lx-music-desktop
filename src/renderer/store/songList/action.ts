@@ -66,6 +66,7 @@ export const setSelectListInfo = (info: ListInfoItem) => {
   selectListInfo.img = info.img
   selectListInfo.name = info.name
   selectListInfo.play_count = info.play_count
+  selectListInfo.collect_count = info.collect_count
   selectListInfo.source = info.source
 }
 export const clearListDetail = () => {

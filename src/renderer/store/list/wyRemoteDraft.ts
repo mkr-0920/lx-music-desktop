@@ -167,8 +167,14 @@ export const syncWyRemoteDraft = async(boardId: string) => {
   if (!currentList) return false
   const targetList = await ensureWyRemoteDraft(boardId, currentList.name)
   if (!targetList) return false
-  const success = await syncListToCloud(targetList)
-  if (success) await markWyRemoteDraftSynced(boardId, targetList.id)
+  const remoteId = getWyRemoteId(boardId)
+  const baseline = getSnapshots()[remoteId]
+  const submitted = getWyDraftHash(await getListMusics(targetList.id))
+  const success = await syncListToCloud(targetList, ids => {
+    const current = toMD5(ids.map(id => `wy_${id}`).join('\n'))
+    return current == baseline || current == submitted
+  })
+  if (success) setSnapshot(remoteId, submitted)
   return success
 }
 

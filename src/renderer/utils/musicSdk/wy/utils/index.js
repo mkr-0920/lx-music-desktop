@@ -1,7 +1,23 @@
 // [文件: src/renderer/utils/musicSdk/wy/utils/index.js]
 
 import { httpFetch } from '../../../request'
-import { eapi, eapiDecrypt } from './crypto'
+import { eapi, eapiDecrypt, weapi } from './crypto'
+
+const webOrigin = 'https://music.163.com'
+
+export const weapiRequest = (path, data, cookie) => {
+  return httpFetch(`${webOrigin}/weapi${path}`, {
+    method: 'post',
+    headers: {
+      Referer: webOrigin,
+      ...(cookie ? { Cookie: cookie } : {}),
+    },
+    form: weapi({
+      ...data,
+      csrf_token: cookie?.match(/(?:^|;\s*)__csrf=([^;]*)/)?.[1] ?? '',
+    }),
+  })
+}
 
 const pcConfig = {
   baseUrl: 'https://interfacepc.music.163.com',
@@ -27,6 +43,7 @@ const mobileConfig = {
  * @param {string} url - 接口路径
  * @param {object} data - 请求参数
  * @param {string|object} options - 'pc' | 'mobile' 或 { mobile: boolean, headers: object }
+ * @returns {ReturnType<typeof httpFetch> & { promise: Promise<{ body: unknown, raw: string }> }}
  */
 export const eapiRequest = (url, data, options = 'pc') => {
   // 解析 options 参数

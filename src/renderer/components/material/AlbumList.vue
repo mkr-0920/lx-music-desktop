@@ -9,6 +9,7 @@
           @click="handleClick(item)"
         >
           <div :class="$style.coverWrapper">
+            <span v-if="visited?.includes(item.id)" :class="$style.visited">已浏览</span>
             <img :src="item.img" :class="$style.cover" loading="lazy" />
             <div v-if="item.size" :class="$style.sizeBadge">{{ item.size }} 首</div>
           </div>
@@ -39,6 +40,7 @@
 import { ref } from '@common/utils/vueTools'
 
 defineProps({
+  visited: { type: Array, default: () => [] },
   listInfo: {
     type: Object,
     required: true,
@@ -118,6 +120,17 @@ defineExpose({
   margin-bottom: 8px;
 }
 
+.visited {
+  position: absolute;
+  z-index: 1;
+  top: 6px;
+  left: 6px;
+  font-size: 11px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  color: white;
+  background: #0009;
+}
 .cover {
   position: absolute;
   top: 0;
