@@ -51,7 +51,7 @@
 <script>
 import { computed } from '@common/utils/vueTools'
 import { useRouter } from '@common/utils/vueRouter'
-import { clipboardWriteText } from '@common/utils/electron'
+import { clipboardWriteText } from '@renderer/utils/clipboard'
 import ControlBtns from './ControlBtns.vue'
 import PlaySourceBadge from './PlaySourceBadge.vue'
 import PlayProgress from './PlayProgress.vue'

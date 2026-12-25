@@ -1,5 +1,5 @@
 // const path = require('path')
-import { app } from 'electron'
+import { app, clipboard } from 'electron'
 import { mainHandle, mainOn } from '@common/mainIpc'
 import { WIN_MAIN_RENDERER_EVENT_NAME } from '@common/ipcNames'
 // import { name as defaultName } from '../../../../../package.json'
@@ -21,6 +21,7 @@ import {
   showSelectDialog,
   showDialog,
   showSaveDialog,
+  isMainWindowFrame,
 } from '@main/modules/winMain'
 import { quitApp } from '@main/app'
 import { getAllThemes, removeTheme, saveTheme, setPowerSaveBlocker } from '@main/utils'
@@ -86,6 +87,16 @@ export default () => {
     return openDirInExplorer(params)
   })
 
+  mainHandle<undefined, string>(WIN_MAIN_RENDERER_EVENT_NAME.clipboard_read_text, async({ event }) => {
+    if (!isMainWindowFrame(event.senderFrame)) throw new Error('Clipboard access denied')
+    return clipboard.readText()
+  })
+
+  mainHandle<string>(WIN_MAIN_RENDERER_EVENT_NAME.clipboard_write_text, async({ event, params: text }) => {
+    if (!isMainWindowFrame(event.senderFrame)) throw new Error('Clipboard access denied')
+    if (typeof text !== 'string') throw new TypeError('Clipboard text must be a string')
+    await clipboard.writeText(text)
+  })
 
   mainHandle(WIN_MAIN_RENDERER_EVENT_NAME.clear_cache, async() => {
     await clearCache()

@@ -56,6 +56,8 @@ const modules = {
     show_select_dialog: 'show_select_dialog',
     show_dialog: 'show_dialog',
     open_dir_in_explorer: 'open_dir_in_explorer',
+    clipboard_read_text: 'clipboard_read_text',
+    clipboard_write_text: 'clipboard_write_text',
     open_dev_tools: 'open_dev_tools',
     set_power_save_blocker: 'set_power_save_blocker',
 

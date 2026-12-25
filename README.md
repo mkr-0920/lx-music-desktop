@@ -36,14 +36,16 @@
 
 所用技术栈：
 
-- Electron 30+
+- Electron 45
 - Vue 3
 
-已支持的平台：
+标准版支持以下平台：
 
-- Linux
-- macOS
-- Windows 7 及以上
+- Windows 10 及以上（x64、ARM64）
+- macOS 13 及以上（Intel、Apple Silicon）
+- Linux（x64、ARM64）
+
+从源码开发需要 Node.js 22.12.0 或更高版本。Windows 7 使用单独的旧版构建流程，不属于 Electron 45 标准版。
 
 *移动版项目地址：https://github.com/lyswhut/lx-music-mobile*
 

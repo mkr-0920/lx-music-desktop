@@ -262,7 +262,7 @@ const createTarget = {
 /**
  *
  * @param {'win' | 'mac' | 'linux' | 'dir'} target 构建目标平台
- * @param {'x86_64' | 'x64' | 'x86' | 'arm64' | 'armv7l'} arch 包架构
+ * @param {'x64' | 'x86' | 'arm64'} arch 包架构
  * @param {*} packageType 包类型
  * @param {'onTagOrDraft' | 'always' | 'never'} publishType 发布类型
  */
@@ -279,10 +279,9 @@ const build = async(target, arch, packageType, publishType) => {
   await builder.build({
     ...targetInfo.buildOptions,
     publish: publishType ?? 'never',
-    x64: arch == 'x64' || arch == 'x86_64',
-    ia32: arch == 'x86' || arch == 'x86_64',
+    x64: arch == 'x64',
+    ia32: arch == 'x86',
     arm64: arch == 'arm64',
-    armv7l: arch == 'armv7l',
     config: { ...options, ...targetInfo.options },
   })
   // .then((result) => {

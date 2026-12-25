@@ -44,7 +44,8 @@ dd
 <script>
 // import { ref, onBeforeUnmount } from '@common/utils/vueTools'
 import { isShowPact } from '@renderer/store'
-import { openUrl, clipboardWriteText } from '@common/utils/electron'
+import { openUrl } from '@common/utils/electron'
+import { clipboardWriteText } from '@renderer/utils/clipboard'
 
 export default {
   name: 'SettingAbout',

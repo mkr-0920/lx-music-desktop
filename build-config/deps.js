@@ -28,28 +28,15 @@ exports.afterPack = async() => {
 }
 
 
-const replaceSqliteLib = async(arch) => {
-  // console.log(await fs.readdir(path.join(context.appOutDir, './resources/')))
-  // if (context.electronPlatformName != 'linux' || context.arch != Arch.arm64) return
-  // https://github.com/lyswhut/lx-music-desktop/issues/1102
-  // https://github.com/lyswhut/lx-music-desktop/issues/1161
-  console.log('replace sqlite lib...')
-  const filePath = path.join(__dirname, `./lib/better_sqlite3_${process.platform}-${arch}.node`)
-  console.log(filePath)
+exports.copyLib = async(arch = process.arch, useLegacyBinding = false) => {
+  // Electron 22 的 Win7 构建使用项目自带的旧版绑定。现代构建使用与锁文件匹配的原生模块。
+  const target = process.platform === 'linux' && !process.report.getReport().header.glibcVersionRuntime
+    ? 'linuxmusl'
+    : process.platform
+  const libPath = useLegacyBinding
+    ? path.join(__dirname, `lib/better_sqlite3_${process.platform}-${arch}.node`)
+    : path.join(__dirname, `../node_modules/better-sqlite3/prebuilds/${target}-${arch}.node`)
   const targetPath = path.join(__dirname, '../node_modules/better-sqlite3/build/Release/better_sqlite3.node')
-  await fs.promises.unlink(targetPath).catch(_ => _)
-  await fs.promises.copyFile(filePath, targetPath)
-}
-exports.copyLib = async(arch = process.arch, replaceLocal = false) => {
-  if (process.platform === 'linux' || replaceLocal) {
-    await replaceSqliteLib(arch)
-    return
-  }
-  const libPath = path.join(__dirname, `../node_modules/better-sqlite3/prebuilds/${process.platform}-${arch}.node`)
-  if (!fs.existsSync(libPath)) {
-    console.error(`Better-sqlite3 prebuild not found for ${process.platform}-${arch}`)
-    return
-  }
-  const targetPath = path.join(__dirname, '../node_modules/better-sqlite3/build/Release/better_sqlite3.node')
-  await fs.promises.cp(libPath, targetPath, { recursive: true, force: true })
+  await fs.promises.mkdir(path.dirname(targetPath), { recursive: true })
+  await fs.promises.copyFile(libPath, targetPath)
 }

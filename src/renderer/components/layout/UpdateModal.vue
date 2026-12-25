@@ -89,7 +89,8 @@ material-modal(:show="versionInfo.showModal" max-width="60%" @close="handleClose
 
 <script>
 import { compareVer, sizeFormate } from '@common/utils'
-import { openUrl, clipboardWriteText } from '@common/utils/electron'
+import { openUrl } from '@common/utils/electron'
+import { clipboardWriteText } from '@renderer/utils/clipboard'
 import { dialog } from '@renderer/plugins/Dialog'
 import { versionInfo } from '@renderer/store'
 import { getIgnoreVersion, saveIgnoreVersion, quitUpdate, downloadUpdate, checkUpdate } from '@renderer/utils/ipc'

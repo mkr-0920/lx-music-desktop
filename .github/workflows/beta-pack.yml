@@ -253,14 +253,6 @@ jobs:
           name: lx-music-desktop-deb-arm64
           path: build/*_arm64.deb
 
-      - name: Build Package deb armv7l
-        run: npm run pack:linux:deb:armv7l
-      - name: Upload Artifact deb armv7l
-        uses: actions/upload-artifact@v7
-        with:
-          name: lx-music-desktop-deb-armv7l
-          path: build/*_armv7l.deb
-
       - name: Build Package x64 appImage
         run: npm run pack:linux:appImage
       - name: Upload Artifact x64 appImage

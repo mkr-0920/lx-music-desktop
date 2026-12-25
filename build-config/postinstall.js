@@ -1,3 +1,4 @@
 const { copyLib } = require('./deps')
 
-copyLib()
+const legacy = require('electron/package.json').version.startsWith('22.')
+copyLib(process.arch, legacy)

@@ -49,7 +49,7 @@
 </template>
 
 <script>
-import { clipboardReadText } from '@common/utils/electron'
+import { pasteClipboardText } from '@renderer/utils/clipboard'
 import { HOTKEY_COMMON } from '@common/hotKey'
 import { appSetting } from '@renderer/store/setting'
 
@@ -179,14 +179,11 @@ export default {
         this.selectIndex = -1
       }
     },
-    handleContextMenu() {
-      let str = clipboardReadText()
-      str = str.trim()
-      str = str.replace(/\t|\r\n|\n|\r/g, ' ')
-      str = str.replace(/\s+/g, ' ')
-      let dom_input = this.$refs.dom_input
-      this.text = this.text.substring(0, dom_input.selectionStart) + str + this.text.substring(dom_input.selectionEnd, this.text.length)
-      this.$emit('update:modelValue', this.text)
+    async handleContextMenu() {
+      const value = await pasteClipboardText(this.$refs.dom_input, this.text)
+      if (value == null) return
+      this.text = value
+      this.$emit('update:modelValue', value)
     },
     handleClearList() {
       this.text = ''

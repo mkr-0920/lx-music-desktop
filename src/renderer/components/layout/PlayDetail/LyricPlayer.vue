@@ -40,7 +40,7 @@
 </template>
 
 <script>
-import { clipboardWriteText } from '@common/utils/electron'
+import { clipboardWriteText } from '@renderer/utils/clipboard'
 import { lyric } from '@renderer/store/player/lyric'
 import { playProgress } from '@renderer/store/player/playProgress'
 import { isFullscreen } from '@renderer/store'

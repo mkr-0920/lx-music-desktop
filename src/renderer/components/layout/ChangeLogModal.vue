@@ -25,7 +25,8 @@ material-modal(:show="isShowChangeLog" max-width="60%" @close="isShowChangeLog =
 
 <script>
 import { compareVer } from '@common/utils'
-import { openUrl, clipboardWriteText } from '@common/utils/electron'
+import { openUrl } from '@common/utils/electron'
+import { clipboardWriteText } from '@renderer/utils/clipboard'
 import { versionInfo, isShowChangeLog } from '@renderer/store'
 import { getLastStartInfo } from '@renderer/utils/ipc'
 import { computed, ref } from '@common/utils/vueTools'

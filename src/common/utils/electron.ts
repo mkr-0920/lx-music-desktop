@@ -1,4 +1,4 @@
-import { shell, clipboard } from 'electron'
+import { shell } from 'electron'
 
 
 /**
@@ -17,23 +17,6 @@ export const openDirInExplorer = (dir: string) => {
 export const openUrl = async(url: string) => {
   if (!/^https?:\/\//.test(url)) return
   await shell.openExternal(url)
-}
-
-
-/**
- * 复制文本到剪贴板
- * @param str
- */
-export const clipboardWriteText = (str: string) => {
-  clipboard.writeText(str)
-}
-
-/**
- * 从剪贴板读取文本
- * @returns
- */
-export const clipboardReadText = (): string => {
-  return clipboard.readText()
 }
 
 

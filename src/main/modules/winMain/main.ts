@@ -8,13 +8,14 @@ import { sendFocus, sendTaskbarButtonClick } from './rendererEvent'
 import { encodePath } from '@common/utils/electron'
 
 let browserWindow: Electron.BrowserWindow | null = null
+const windowURL = new URL(process.env.NODE_ENV !== 'production' ? 'http://localhost:9080' : `file://${path.join(encodePath(__dirname), 'index.html')}`).href
 
 const winEvent = () => {
   if (!browserWindow) return
 
   browserWindow.on('close', event => {
     if (global.lx.isSkipTrayQuit || !global.lx.appSetting['tray.enable']) {
-      browserWindow!.setProgressBar(-1)
+      setProgressBar(-1)
       // global.lx.mainWindowClosed = true
       global.lx.event_app.main_window_close()
       return
@@ -119,8 +120,7 @@ export const createWindow = () => {
   }
   browserWindow = new BrowserWindow(options)
 
-  const winURL = process.env.NODE_ENV !== 'production' ? 'http://localhost:9080' : `file://${path.join(encodePath(__dirname), 'index.html')}`
-  void browserWindow.loadURL(winURL + `?os=${getPlatform()}&osver=${encodeURIComponent(getOSVersion())}&dt=${global.envParams.cmdParams.dt}&dark=${shouldUseDarkColors}&theme=${encodeURIComponent(JSON.stringify(theme))}`)
+  void browserWindow.loadURL(windowURL + `?os=${getPlatform()}&osver=${encodeURIComponent(getOSVersion())}&dt=${global.envParams.cmdParams.dt}&dark=${shouldUseDarkColors}&theme=${encodeURIComponent(JSON.stringify(theme))}`)
 
   winEvent()
 
@@ -132,6 +132,9 @@ export const createWindow = () => {
 }
 
 export const isExistWindow = (): boolean => !!browserWindow
+export const isMainWindowFrame = (frame: Electron.WebFrameMain | null): boolean => {
+  return !!frame && frame === browserWindow?.webContents.mainFrame && frame.url.split(/[?#]/, 1)[0] === windowURL
+}
 export const isShowWindow = (): boolean => {
   if (!browserWindow) return false
   return browserWindow.isVisible() && (isWin ? true : browserWindow.isFocused())
@@ -223,7 +226,7 @@ export const setWindowBounds = (options: Partial<Electron.Rectangle>) => {
   browserWindow.setBounds(options)
 }
 export const setProgressBar = (progress: number, options?: Electron.ProgressBarOptions) => {
-  if (!browserWindow) return
+  if (isLinux || !browserWindow) return
   browserWindow.setProgressBar(progress, options)
 }
 export const setIgnoreMouseEvents = (ignore: boolean, options?: Electron.IgnoreMouseEventsOptions) => {

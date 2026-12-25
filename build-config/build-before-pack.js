@@ -28,13 +28,12 @@ const archMap = {
   [Arch.x64]: 'x64',
   [Arch.ia32]: 'ia32',
   [Arch.arm64]: 'arm64',
-  [Arch.armv7l]: 'arm',
 }
 module.exports = async(context) => {
-  await beforePack()
   const { arch } = context
   const electronVersion = context.packager?.info?._framework?.version ?? require('../package.json').devDependencies.electron.replace(/^[^\d]*?(\d+)/, '$1')
   await copyLib(archMap[arch], parseInt(electronVersion) == 22)
+  await beforePack()
   // const electronNodeAbi = nodeAbi.getAbi(electronVersion, 'electron')
   // if (electronPlatformName !== 'linux' || process.env.FORCE) return
   // // const bindingFilePath = path.join(__dirname, '../node_modules/better-sqlite3/binding.gyp')
